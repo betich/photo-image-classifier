@@ -1,0 +1,19 @@
+[tool.poetry]
+name = "image-classify"
+version = "0.1.0"
+description = "Image classification for portrait vs landscape"
+authors = ["betich"]
+readme = "README.md"
+package-mode = false
+
+[tool.poetry.dependencies]
+python = "^3.11"
+tensorflow = "^2.20.0"
+pillow = "^12.0.0"
+scikit-learn = "^1.7.2"
+numpy = "^2.3.5"
+
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

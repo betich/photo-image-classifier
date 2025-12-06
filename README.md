@@ -1,0 +1,242 @@
+# Image Classification: Portrait vs Landscape
+
+A minimal, modular Python project for classifying images as either portrait (person) or landscape.
+
+## Quick Start
+
+1. **Install dependencies:**
+   ```bash
+   poetry install
+   ```
+
+2. **Check setup status:**
+   ```bash
+   poetry run python setup_check.py
+   ```
+
+3. **Prepare your data:**
+   ```bash
+   mkdir -p data/raw/portrait data/raw/landscape
+   # Place your images in the respective folders
+   poetry run python src/data_preparation.py
+   ```
+
+4. **Train the model:**
+   ```bash
+   poetry run python src/train.py
+   ```
+
+5. **Make predictions:**
+   ```bash
+   poetry run python src/predict.py --image path/to/image.jpg
+   ```
+
+## Project Structure
+
+```
+image-classify/
+├── src/
+│   ├── config.py              # Configuration settings
+│   ├── classifiers/
+│   │   ├── base.py           # Base classifier interface
+│   │   └── cnn_classifier.py # CNN implementation
+│   ├── data_preparation.py   # Data loading and preprocessing
+│   ├── train.py              # Training script
+│   └── predict.py            # Inference script
+├── examples/
+│   └── custom_classifiers.py # Examples of adding new classifiers
+├── data/
+│   ├── raw/                  # Raw images (portrait/, landscape/)
+│   └── organized/            # Train/val/test splits
+├── models/                   # Saved trained models
+│   └── logs/                 # Training logs and detailed results
+├── setup_check.py            # Setup validation script
+├── pyproject.toml            # Poetry dependencies
+└── README.md                 # This file
+```
+
+## Key Features
+
+### 1. Modular Architecture
+- **Pluggable classifiers**: Easy to swap between different classification methods
+- **Base interface**: All classifiers inherit from `BaseClassifier`
+- **Clean separation**: Data, models, and code are clearly separated
+
+### 2. Current Classifier: CNN
+- 3 convolutional blocks with max pooling
+- Dropout for regularization
+- Binary classification: portrait vs landscape
+- Data augmentation during training
+
+### 3. Comprehensive Logging & Evaluation
+- **Automatic model saving** with timestamps and "latest" version
+- **Dual evaluation**: Tests on both organized test set AND raw data
+- **Detailed logs**: Confusion matrices, classification reports, per-class metrics
+- **JSON results**: Machine-readable format for analysis
+- **Comparison insights**: See how model performs on source vs. split data
+
+### 4. Easy to Extend
+See `examples/custom_classifiers.py` for examples of adding:
+- Random Forest classifier
+- SVM classifier
+- Any other classification method
+
+## Configuration
+
+Edit `src/config.py` to customize:
+- **Image size**: Default 150x150 pixels
+- **Training parameters**: Batch size, epochs, learning rate
+- **Data split ratios**: Train/validation/test split
+- **Class names**: Currently ['portrait', 'landscape']
+
+## Adding a New Classifier
+
+1. Create a new file in `src/classifiers/` (e.g., `my_classifier.py`)
+2. Inherit from `BaseClassifier`:
+   ```python
+   from .base import BaseClassifier
+   
+   class MyClassifier(BaseClassifier):
+       def build(self):
+           # Initialize your model
+           pass
+       
+       def train(self, train_generator, validation_generator, epochs, **kwargs):
+           # Train your model
+           pass
+       
+       def predict(self, image):
+           # Make predictions
+           pass
+   ```
+3. Update `src/train.py` to include your classifier
+4. Run: `poetry run python src/train.py --classifier my_classifier`
+
+## Data Format
+
+**Expected directory structure for raw data:**
+```
+data/raw/
+├── portrait/
+│   ├── image1.jpg
+│   ├── image2.jpg
+│   └── ...
+└── landscape/
+    ├── image1.jpg
+    ├── image2.jpg
+    └── ...
+```
+
+**After running data_preparation.py:**
+```
+data/organized/
+├── train/
+│   ├── portrait/
+│   └── landscape/
+├── validation/
+│   ├── portrait/
+│   └── landscape/
+└── test/
+    ├── portrait/
+    └── landscape/
+```
+
+## Training and Results
+
+### Running Training
+```bash
+# Basic training with CNN
+poetry run python src/train.py
+
+# With specific classifier (when you add more)
+poetry run python src/train.py --classifier cnn
+```
+
+### Training Outputs
+
+Each training session automatically generates:
+
+1. **Saved Models** (`models/` directory):
+   - `cnn_classifier_YYYYMMDD_HHMMSS.keras` - Timestamped model file
+   - `cnn_classifier_latest.keras` - Always the most recent model
+
+2. **Training Log** (`models/logs/` directory):
+   - `training_log_YYYYMMDD_HHMMSS.txt` - Complete human-readable log with:
+     - Training configuration
+     - Organized test set evaluation (accuracy, loss, confusion matrix)
+     - Raw data evaluation (all original images)
+     - Classification reports for both evaluations
+     - Comparison summary
+
+3. **Results JSON** (`models/logs/` directory):
+   - `results_YYYYMMDD_HHMMSS.json` - Machine-readable metrics for analysis
+
+### Dual Evaluation System
+
+Training evaluates the model on **two different datasets**:
+
+**1. Organized Test Set** (`data/organized/test/`)
+- Standard machine learning test set
+- 15% of your data (held out during training)
+- Provides unbiased performance estimate
+
+**2. Raw Data Evaluation** (`data/raw/portrait/` and `data/raw/landscape/`)
+- Tests on **ALL** original source images
+- Per-class breakdown (portrait vs landscape)
+- Validates model on complete original dataset
+
+### Why Both Evaluations?
+
+This dual approach helps you:
+- ✓ **Verify data split quality**: Compare test set vs raw data performance
+- ✓ **Identify class imbalances**: See per-class accuracy on all data
+- ✓ **Catch overfitting**: Large discrepancies indicate issues
+- ✓ **Understand real performance**: Raw data shows how model works on source images
+
+### Example Output
+```
+Organized Test Set Accuracy: 97.00%
+Raw Data Accuracy: 97.22%
+Difference: 0.22% ✓ Good consistency!
+
+Per-class (Raw Data):
+  portrait: 228/234 correct (97.44%)
+  landscape: 192/198 correct (96.97%)
+```
+
+### Viewing Results
+```bash
+# View latest training log
+ls -lt models/logs/training_log_*.txt | head -1 | xargs cat
+
+# Check all models
+ls -lh models/*.keras
+```
+
+## Comparison with Original Notebook
+
+### Original (Colab notebook):
+- **Classes**: single, double, group, landscape
+- **Environment**: Google Colab specific
+- **Structure**: Linear notebook cells
+- **Reusability**: Limited
+
+### Current (Python project):
+- **Classes**: portrait, landscape (simplified)
+- **Environment**: Local with Poetry
+- **Structure**: Modular Python files
+- **Reusability**: High - easy to extend and adapt
+
+## Key Changes from Original
+
+1. **Simplified classification**: From 4 classes → 2 classes (portrait vs landscape)
+2. **Modular design**: Notebook → Organized Python modules
+3. **Adaptability**: Easy to add new classifiers via base class
+4. **Local development**: Google Drive → Local file system
+5. **Dependency management**: Manual installs → Poetry
+6. **Reusability**: Single-use → Repeatable workflow
+
+## Classes
+
+- **portrait**: Images containing people
+- **landscape**: Scenic/landscape images without people focus
