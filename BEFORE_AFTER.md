@@ -3,6 +3,7 @@
 ## Original: Google Colab Notebook
 
 ### Structure
+
 ```
 mldl_image_classify.ipynb
 ├── Mount Google Drive
@@ -16,6 +17,7 @@ mldl_image_classify.ipynb
 ```
 
 ### Characteristics
+
 - **Format**: Jupyter notebook (4882 lines)
 - **Environment**: Google Colab specific
 - **Data Source**: Google Drive folder
@@ -28,6 +30,7 @@ mldl_image_classify.ipynb
 - **Configuration**: Hardcoded values scattered throughout
 
 ### Key Code Patterns
+
 ```python
 # Google Colab specific
 from google.colab import drive
@@ -53,6 +56,7 @@ model = Sequential([
 ## Transformed: Python Project with Poetry
 
 ### Structure
+
 ```
 image-classify/
 ├── src/
@@ -73,6 +77,7 @@ image-classify/
 ```
 
 ### Characteristics
+
 - **Format**: Modular Python files
 - **Environment**: Local (Poetry managed)
 - **Data Source**: Local filesystem
@@ -85,6 +90,7 @@ image-classify/
 - **Configuration**: Centralized in config.py
 
 ### Key Code Patterns
+
 ```python
 # Centralized configuration
 from config import IMG_SIZE, CLASS_NAMES, EPOCHS
@@ -102,10 +108,10 @@ class BaseClassifier(ABC):
 class CNNClassifier(BaseClassifier):
     def build(self):
         self.model = Sequential([...])
-    
+
     def train(self, train_gen, val_gen, epochs):
         return self.model.fit(...)
-    
+
     def predict(self, image):
         return class_name, confidence
 
@@ -118,38 +124,42 @@ poetry run python src/predict.py --image test.jpg
 
 ## Side-by-Side Comparison
 
-| Aspect | Before (Notebook) | After (Python Project) |
-|--------|------------------|------------------------|
-| **Lines of Code** | 4882 (single file) | ~500 (modular) |
-| **Files** | 1 | 12+ organized files |
-| **Classes** | 4 (single/double/group/landscape) | 2 (portrait/landscape) |
-| **Environment** | Google Colab only | Local, portable |
-| **Dependencies** | Manual pip install | Poetry automated |
-| **Configuration** | Scattered | Centralized (config.py) |
-| **Extensibility** | Hard | Easy (BaseClassifier) |
-| **Reusability** | Low | High |
-| **Testing** | Manual | CLI tools |
-| **Version Control** | Difficult | Git-friendly |
-| **Documentation** | Inline comments | README + examples |
-| **Data Management** | Google Drive | Local filesystem |
-| **Model Saving** | Manual | Automated with timestamps |
-| **Validation** | None | setup_check.py |
+| Aspect              | Before (Notebook)                 | After (Python Project)    |
+| ------------------- | --------------------------------- | ------------------------- |
+| **Lines of Code**   | 4882 (single file)                | ~500 (modular)            |
+| **Files**           | 1                                 | 12+ organized files       |
+| **Classes**         | 4 (single/double/group/landscape) | 2 (portrait/landscape)    |
+| **Environment**     | Google Colab only                 | Local, portable           |
+| **Dependencies**    | Manual pip install                | Poetry automated          |
+| **Configuration**   | Scattered                         | Centralized (config.py)   |
+| **Extensibility**   | Hard                              | Easy (BaseClassifier)     |
+| **Reusability**     | Low                               | High                      |
+| **Testing**         | Manual                            | CLI tools                 |
+| **Version Control** | Difficult                         | Git-friendly              |
+| **Documentation**   | Inline comments                   | README + examples         |
+| **Data Management** | Google Drive                      | Local filesystem          |
+| **Model Saving**    | Manual                            | Automated with timestamps |
+| **Validation**      | None                              | setup_check.py            |
 
 ---
 
 ## Specific Improvements
 
 ### 1. Simplified Classification Scope ✅
+
 **Before**: 4 classes (single person, double, group, landscape)
 **After**: 2 classes (portrait, landscape)
+
 - Clearer distinction
 - Easier to collect training data
 - Better for binary classification tasks
 - More practical use case
 
 ### 2. Modular Architecture ✅
+
 **Before**: Everything in one notebook
 **After**: Clean separation
+
 - `config.py` - Settings
 - `base.py` - Interface
 - `cnn_classifier.py` - Implementation
@@ -158,8 +168,10 @@ poetry run python src/predict.py --image test.jpg
 - `predict.py` - Inference
 
 ### 3. Extensibility via Base Class ✅
+
 **Before**: Adding new model = copy/paste/modify
 **After**: Inherit from BaseClassifier
+
 ```python
 class MyClassifier(BaseClassifier):
     def build(self): ...
@@ -168,27 +180,34 @@ class MyClassifier(BaseClassifier):
 ```
 
 Examples provided:
+
 - Random Forest classifier
 - SVM classifier
 - Easy to add: ResNet, Vision Transformer, etc.
 
 ### 4. Professional Tooling ✅
-**Before**: 
+
+**Before**:
+
 - `!pip install gdown`
 - Manual dependency management
 
 **After**:
+
 - `poetry install` - Automated
 - `poetry run python src/train.py` - Isolated environment
 - Version locking with poetry.lock
 
 ### 5. Developer Experience ✅
-**Before**: 
+
+**Before**:
+
 - Run all cells sequentially
 - Hard to debug
 - No validation
 
 **After**:
+
 - `python setup_check.py` - Validate setup
 - Modular imports for debugging
 - Clear error messages
@@ -214,12 +233,14 @@ Examples provided:
 ## How Requirements Were Met
 
 ### ✅ 1. Set up Poetry for this project
+
 - Created `pyproject.toml`
 - Configured dependencies (TensorFlow, Pillow, scikit-learn, numpy)
 - Set Python 3.11+ requirement
 - Installed and locked dependencies
 
 ### ✅ 2. Turn into minimal Python file based setup
+
 - Converted 4882-line notebook → ~500 lines across modular files
 - Created clean directory structure
 - Separated concerns (config, data, training, inference)
@@ -227,6 +248,7 @@ Examples provided:
 - Included validation tools
 
 ### ✅ 3. Have adaptability for when using CNN or another classification method
+
 - Created `BaseClassifier` abstract base class
 - Implemented `CNNClassifier` as first concrete implementation
 - Provided examples: Random Forest, SVM
@@ -234,6 +256,7 @@ Examples provided:
 - Pluggable via `--classifier` argument
 
 ### ✅ 4. Update scope to classify portrait vs landscape only
+
 - Changed from 4 classes → 2 classes
 - Updated `CLASS_NAMES = ['portrait', 'landscape']`
 - Modified all scripts to work with binary classification
@@ -244,6 +267,7 @@ Examples provided:
 ## Next Steps for Usage
 
 1. **Add your images**:
+
    ```bash
    # Place images in:
    data/raw/portrait/     # Person images
@@ -251,16 +275,19 @@ Examples provided:
    ```
 
 2. **Prepare data**:
+
    ```bash
    poetry run python src/data_preparation.py
    ```
 
 3. **Train model**:
+
    ```bash
    poetry run python src/train.py
    ```
 
 4. **Make predictions**:
+
    ```bash
    poetry run python src/predict.py --image test.jpg
    ```
@@ -275,6 +302,7 @@ Examples provided:
 ## Summary
 
 Transformed a **Google Colab-specific notebook** into a **professional, modular Python project** with:
+
 - ✅ Poetry dependency management
 - ✅ Minimal, clean file structure
 - ✅ Adaptable classifier architecture

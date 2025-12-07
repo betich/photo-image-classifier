@@ -59,7 +59,19 @@ def predict_image(image_path: str, model_path: Optional[str] = None,
     """
     # Load model
     if model_path is None:
-        model_path = os.path.join(MODEL_DIR, f"{classifier_type}_classifier_latest.keras")
+        # Try pickle first, then Keras
+        pkl_path = os.path.join(MODEL_DIR, f"{classifier_type}_classifier_latest.pkl")
+        keras_path = os.path.join(MODEL_DIR, f"{classifier_type}_classifier_latest.keras")
+        
+        if os.path.exists(pkl_path):
+            model_path = pkl_path
+        elif os.path.exists(keras_path):
+            model_path = keras_path
+        else:
+            raise FileNotFoundError(
+                f"No model found in {MODEL_DIR}. "
+                f"Please train a model first using train.py"
+            )
     
     if not os.path.exists(model_path):
         raise FileNotFoundError(

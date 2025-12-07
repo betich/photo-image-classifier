@@ -5,6 +5,7 @@
 ### 1. ✅ Automatic Model Saving
 
 **Implementation:**
+
 - Models are automatically saved after training completes
 - Two files are created:
   1. **Timestamped model**: `cnn_classifier_YYYYMMDD_HHMMSS.keras`
@@ -13,6 +14,7 @@
 **Location:** `models/` directory
 
 **Benefits:**
+
 - Version tracking with timestamps
 - Easy access to latest model
 - No manual save steps required
@@ -22,6 +24,7 @@
 **Dual Evaluation System:**
 
 #### A. Organized Test Set Evaluation
+
 - Tests on `data/organized/test/` (standard ML test set)
 - Provides metrics:
   - Test accuracy
@@ -31,6 +34,7 @@
   - Classification report
 
 #### B. Raw Data Evaluation
+
 - Tests on **ALL** original images from `data/raw/portrait/` and `data/raw/landscape/`
 - Provides metrics:
   - Overall raw data accuracy
@@ -40,6 +44,7 @@
   - Detailed per-image predictions
 
 **Why Both?**
+
 - **Organized test** = Standard unbiased evaluation on held-out data
 - **Raw data** = Full picture of how model performs on source images
 - **Comparison** = Validates data split and identifies potential issues
@@ -49,7 +54,9 @@
 **Log Files Created** (in `models/logs/`):
 
 #### A. Training Log (`.txt` file)
+
 Human-readable format containing:
+
 ```
 - Training configuration (classes, image size, batch size, epochs, etc.)
 - Training samples breakdown
@@ -67,7 +74,9 @@ Human-readable format containing:
 ```
 
 #### B. Results JSON (`.json` file)
+
 Machine-readable format with:
+
 ```json
 {
   "timestamp": "20231206_143000",
@@ -89,7 +98,9 @@ Machine-readable format with:
 ## Updated Files
 
 ### Modified:
+
 1. **`src/train.py`** - Major updates:
+
    - Added `load_and_preprocess_image()` function
    - Added `evaluate_on_raw_data()` function
    - Enhanced `train_classifier()` with:
@@ -106,6 +117,7 @@ Machine-readable format with:
    - How to view logs
 
 ### Created:
+
 3. **`models/logs/README.md`** - Complete guide:
    - What files are generated
    - What gets evaluated
@@ -116,6 +128,7 @@ Machine-readable format with:
 ## Code Changes Summary
 
 ### New Imports
+
 ```python
 import json
 import numpy as np
@@ -128,6 +141,7 @@ from config import RAW_DATA_DIR  # Added
 ### New Functions
 
 #### `load_and_preprocess_image(image_path: str)`
+
 - Loads a single image
 - Converts to RGB
 - Resizes to IMG_SIZE
@@ -135,6 +149,7 @@ from config import RAW_DATA_DIR  # Added
 - Returns numpy array ready for prediction
 
 #### `evaluate_on_raw_data(classifier, raw_data_dir, log_file)`
+
 - Iterates through all raw images
 - Makes predictions on each
 - Tracks correct/incorrect per class
@@ -146,13 +161,15 @@ from config import RAW_DATA_DIR  # Added
 ### Enhanced Training Flow
 
 **Before:**
+
 ```
 Train → Evaluate on test set → Save model → Done
 ```
 
 **After:**
+
 ```
-Train → 
+Train →
   Evaluate on organized test set →
   Generate confusion matrix & report →
   Evaluate on ALL raw data →
@@ -167,11 +184,13 @@ Train →
 ## Usage Examples
 
 ### Training
+
 ```bash
 poetry run python src/train.py
 ```
 
 ### Output Files
+
 ```
 models/
 ├── cnn_classifier_20231206_143000.keras  # Timestamped model
@@ -183,6 +202,7 @@ models/
 ```
 
 ### View Latest Results
+
 ```bash
 # View training log
 cat models/logs/training_log_*.txt | tail -100
@@ -194,18 +214,21 @@ python -c "import json; print(json.load(open('models/logs/results_*.json'))['org
 ## Benefits
 
 ### For Development
+
 - **Track experiments**: Timestamped models and logs
 - **Compare runs**: JSON format for analysis
 - **Debug issues**: Detailed per-image predictions
 - **Understand performance**: Dual evaluation reveals true capabilities
 
 ### For Analysis
+
 - **Identify weak classes**: Per-class accuracy breakdown
 - **Validate splits**: Compare test vs raw performance
 - **Find problematic images**: Detailed prediction logs
 - **Export metrics**: JSON for visualization tools
 
 ### For Production
+
 - **Latest model**: Always available at known path
 - **Audit trail**: Complete training history
 - **Performance proof**: Documented test results
@@ -284,18 +307,21 @@ Difference: 0.21%
 ## Key Metrics Explained
 
 ### Organized Test Set Metrics
+
 - **Test Accuracy**: % correct on held-out test set (15% of data)
 - **Test Loss**: Cross-entropy loss value
 - **Confusion Matrix**: Actual vs predicted for test set
 - **Classification Report**: Precision, recall, F1 per class
 
 ### Raw Data Metrics
+
 - **Per-Class Accuracy**: Portrait accuracy, Landscape accuracy
 - **Overall Raw Accuracy**: Combined accuracy on all source images
 - **Confusion Matrix**: Full picture across all raw images
 - **Per-Image Predictions**: Available in detailed results
 
 ### Comparison Metrics
+
 - **Difference**: Absolute difference between test and raw accuracy
 - **Good**: Difference < 3% (consistent performance)
 - **Warning**: Difference > 5% (investigate data split or overfitting)
@@ -310,11 +336,11 @@ Difference: 0.21%
 
 ## Files Reference
 
-| File | Purpose | When Created | Format |
-|------|---------|--------------|--------|
-| `cnn_classifier_TIMESTAMP.keras` | Saved model | After training | Keras |
-| `cnn_classifier_latest.keras` | Latest model | After training | Keras |
-| `training_log_TIMESTAMP.txt` | Detailed log | During evaluation | Text |
-| `results_TIMESTAMP.json` | Metrics data | After evaluation | JSON |
+| File                             | Purpose      | When Created      | Format |
+| -------------------------------- | ------------ | ----------------- | ------ |
+| `cnn_classifier_TIMESTAMP.keras` | Saved model  | After training    | Keras  |
+| `cnn_classifier_latest.keras`    | Latest model | After training    | Keras  |
+| `training_log_TIMESTAMP.txt`     | Detailed log | During evaluation | Text   |
+| `results_TIMESTAMP.json`         | Metrics data | After evaluation  | JSON   |
 
 All files persist across sessions - review them anytime!

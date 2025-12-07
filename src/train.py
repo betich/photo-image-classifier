@@ -16,9 +16,16 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from config import (
     ORGANIZED_DATA_DIR, MODEL_DIR, RAW_DATA_DIR, CLASS_NAMES, NUM_CLASSES,
-    IMG_SIZE, INPUT_SHAPE, BATCH_SIZE, EPOCHS, LEARNING_RATE
+    IMG_SIZE, INPUT_SHAPE, BATCH_SIZE, EPOCHS, LEARNING_RATE,
+    USE_STREAMING, MAX_IMAGES_PER_CLASS, MODEL_FORMAT
 )
 from classifiers.cnn_classifier import CNNClassifier
+
+if USE_STREAMING:
+    from coco_streaming import (
+        prepare_streaming_data, 
+        COCOStreamingGenerator
+    )
 
 
 def create_data_generators():
@@ -215,28 +222,77 @@ def evaluate_on_raw_data(classifier, raw_data_dir: str, log_file):
 
 
 def train_classifier(classifier_type: str = 'cnn'):
-    """Train image classifier.
+    """Train image classifier using COCO dataset.
+    
+    User photos in data/raw/ are used for benchmarking only, not training.
     
     Args:
         classifier_type: Type of classifier to use ('cnn', etc.)
     """
     print("="*60)
-    print("IMAGE CLASSIFICATION TRAINING")
+    print("IMAGE CLASSIFICATION TRAINING (COCO DATASET)")
     print("="*60)
     print(f"\nClassifier type: {classifier_type.upper()}")
     print(f"Classes: {CLASS_NAMES}")
+    
+    if USE_STREAMING:
+        print(f"Training data: COCO API (streaming)")
+        print(f"Max images per class: {MAX_IMAGES_PER_CLASS}")
+    else:
+        print(f"Training data: COCO dataset from {ORGANIZED_DATA_DIR}")
+    
+    print(f"Benchmark data: User photos from {RAW_DATA_DIR}")
     print(f"Image size: {IMG_SIZE}")
     print(f"Batch size: {BATCH_SIZE}")
     print(f"Epochs: {EPOCHS}")
     print(f"Learning rate: {LEARNING_RATE}")
+    print(f"Model format: {MODEL_FORMAT}")
+    
+    # Check if data is available
+    if not USE_STREAMING and not os.path.exists(os.path.join(ORGANIZED_DATA_DIR, 'train')):
+        print("\n" + "="*60)
+        print("ERROR: COCO dataset not found!")
+        print("="*60)
+        print("\nPlease prepare the COCO dataset first:")
+        print("  poetry run python src/prepare_coco.py")
+        print("\nThis will:")
+        print("  1. Download COCO dataset (~19GB)")
+        print("  2. Organize images into portrait/landscape classes")
+        print("  3. Create train/validation/test splits")
+        print("\nAlternatively, use a smaller subset:")
+        print("  poetry run python src/prepare_coco.py --num-images 500")
+        return None, None
     
     # Create data generators
-    print("\nCreating data generators...")
-    train_gen, val_gen, test_gen = create_data_generators()
-    
-    print(f"\nTraining samples: {train_gen.samples}")
-    print(f"Validation samples: {val_gen.samples}")
-    print(f"Test samples: {test_gen.samples}")
+    if USE_STREAMING:
+        print("\nPreparing streaming data from COCO API...")
+        train_urls, train_labels, val_urls, val_labels = prepare_streaming_data(
+            max_per_class=MAX_IMAGES_PER_CLASS
+        )
+        
+        train_gen = COCOStreamingGenerator(
+            train_urls, train_labels, 
+            batch_size=BATCH_SIZE, 
+            shuffle=True, 
+            augment=True
+        )
+        val_gen = COCOStreamingGenerator(
+            val_urls, val_labels, 
+            batch_size=BATCH_SIZE, 
+            shuffle=False, 
+            augment=False
+        )
+        test_gen = None  # Will only benchmark on user photos
+        
+        print(f"\nTraining samples: {len(train_urls)}")
+        print(f"Validation samples: {len(val_urls)}")
+    else:
+        print("\nCreating data generators from downloaded COCO dataset...")
+        train_gen, val_gen, test_gen = create_data_generators()
+        
+        print(f"\nTraining samples: {train_gen.samples}")
+        print(f"Validation samples: {val_gen.samples}")
+        print(f"Test samples: {test_gen.samples}")
     
     # Initialize classifier
     print(f"\nInitializing {classifier_type.upper()} classifier...")
@@ -290,55 +346,67 @@ def train_classifier(classifier_type: str = 'cnn'):
         log_file.write(f"Batch Size: {BATCH_SIZE}\n")
         log_file.write(f"Epochs: {EPOCHS}\n")
         log_file.write(f"Learning Rate: {LEARNING_RATE}\n")
-        log_file.write(f"Training Samples: {train_gen.samples}\n")
-        log_file.write(f"Validation Samples: {val_gen.samples}\n")
-        log_file.write(f"Test Samples: {test_gen.samples}\n")
+        if USE_STREAMING:
+            log_file.write(f"Training Samples: {len(train_urls)}\n")
+            log_file.write(f"Validation Samples: {len(val_urls)}\n")
+        else:
+            log_file.write(f"Training Samples: {train_gen.samples}\n")
+            log_file.write(f"Validation Samples: {val_gen.samples}\n")
+            log_file.write(f"Test Samples: {test_gen.samples}\n")
         log_file.write("\n")
         
-        # Evaluate on organized test set
+        # Evaluate on organized test set (only if not streaming)
+        if not USE_STREAMING and test_gen is not None:
+            print("\n" + "="*60)
+            print("EVALUATING ON ORGANIZED TEST SET")
+            print("="*60)
+            log_file.write("="*60 + "\n")
+            log_file.write("ORGANIZED TEST SET EVALUATION\n")
+            log_file.write("="*60 + "\n\n")
+            
+            test_loss, test_accuracy = classifier.model.evaluate(test_gen, verbose=1)
+            print(f"\nTest Loss: {test_loss:.4f}")
+            print(f"Test Accuracy: {test_accuracy:.4f}")
+            
+            log_file.write(f"Test Loss: {test_loss:.4f}\n")
+            log_file.write(f"Test Accuracy: {test_accuracy:.4f}\n")
+            
+            # Get detailed predictions on test set
+            print("\nGenerating detailed predictions on test set...")
+            test_gen.reset()
+            predictions = classifier.model.predict(test_gen, verbose=1)
+            predicted_classes = np.argmax(predictions, axis=1)
+            true_classes = test_gen.classes
+            
+            # Confusion matrix for test set
+            test_cm = confusion_matrix(true_classes, predicted_classes)
+            print("\nConfusion Matrix (Organized Test Set):")
+            print(f"{'':>12} " + " ".join(f"{c:>12}" for c in CLASS_NAMES))
+            for i, row in enumerate(test_cm):
+                print(f"{CLASS_NAMES[i]:>12} " + " ".join(f"{val:>12}" for val in row))
+            
+            log_file.write("\nConfusion Matrix (Organized Test Set):\n")
+            log_file.write(f"{'':>12} " + " ".join(f"{c:>12}" for c in CLASS_NAMES) + "\n")
+            for i, row in enumerate(test_cm):
+                log_file.write(f"{CLASS_NAMES[i]:>12} " + " ".join(f"{val:>12}" for val in row) + "\n")
+            
+            # Classification report for test set
+            print("\nClassification Report (Organized Test Set):")
+            test_report = classification_report(true_classes, predicted_classes,
+                                               target_names=CLASS_NAMES, digits=4)
+            print(test_report)
+            
+            log_file.write("\nClassification Report (Organized Test Set):\n")
+            log_file.write(str(test_report) + "\n")
+        
+        # Benchmark on user's raw data (not used in training)
         print("\n" + "="*60)
-        print("EVALUATING ON ORGANIZED TEST SET")
+        print("BENCHMARKING ON USER PHOTOS")
         print("="*60)
-        log_file.write("="*60 + "\n")
-        log_file.write("ORGANIZED TEST SET EVALUATION\n")
-        log_file.write("="*60 + "\n\n")
+        print("Note: These photos were NOT used in training")
+        print("      This evaluates model generalization to your specific data")
+        print()
         
-        test_loss, test_accuracy = classifier.model.evaluate(test_gen, verbose=1)
-        print(f"\nTest Loss: {test_loss:.4f}")
-        print(f"Test Accuracy: {test_accuracy:.4f}")
-        
-        log_file.write(f"Test Loss: {test_loss:.4f}\n")
-        log_file.write(f"Test Accuracy: {test_accuracy:.4f}\n")
-        
-        # Get detailed predictions on test set
-        print("\nGenerating detailed predictions on test set...")
-        test_gen.reset()
-        predictions = classifier.model.predict(test_gen, verbose=1)
-        predicted_classes = np.argmax(predictions, axis=1)
-        true_classes = test_gen.classes
-        
-        # Confusion matrix for test set
-        test_cm = confusion_matrix(true_classes, predicted_classes)
-        print("\nConfusion Matrix (Organized Test Set):")
-        print(f"{'':>12} " + " ".join(f"{c:>12}" for c in CLASS_NAMES))
-        for i, row in enumerate(test_cm):
-            print(f"{CLASS_NAMES[i]:>12} " + " ".join(f"{val:>12}" for val in row))
-        
-        log_file.write("\nConfusion Matrix (Organized Test Set):\n")
-        log_file.write(f"{'':>12} " + " ".join(f"{c:>12}" for c in CLASS_NAMES) + "\n")
-        for i, row in enumerate(test_cm):
-            log_file.write(f"{CLASS_NAMES[i]:>12} " + " ".join(f"{val:>12}" for val in row) + "\n")
-        
-        # Classification report for test set
-        print("\nClassification Report (Organized Test Set):")
-        test_report = classification_report(true_classes, predicted_classes,
-                                           target_names=CLASS_NAMES, digits=4)
-        print(test_report)
-        
-        log_file.write("\nClassification Report (Organized Test Set):\n")
-        log_file.write(str(test_report) + "\n")
-        
-        # Evaluate on raw data (original images)
         raw_results = evaluate_on_raw_data(classifier, RAW_DATA_DIR, log_file)
         
         # Training history summary
@@ -361,15 +429,30 @@ def train_classifier(classifier_type: str = 'cnn'):
         log_file.write("\n" + "="*60 + "\n")
         log_file.write("COMPARISON SUMMARY\n")
         log_file.write("="*60 + "\n\n")
-        log_file.write(f"Organized Test Set Accuracy: {test_accuracy:.2%}\n")
-        if raw_results['overall']:
-            log_file.write(f"Raw Data Accuracy: {raw_results['overall']['accuracy']:.2%}\n")
-            log_file.write(f"\nDifference: {abs(test_accuracy - raw_results['overall']['accuracy']):.2%}\n")
+        log_file.write("Training Data: COCO Dataset")
+        if USE_STREAMING:
+            log_file.write(" (streamed from API)\n")
+        else:
+            log_file.write("\n")
+        log_file.write("Benchmark Data: User Photos (NOT used in training)\n\n")
+        
+        if not USE_STREAMING and test_gen is not None:
+            log_file.write(f"COCO Test Set Accuracy: {test_accuracy:.2%}\n")
+            if raw_results['overall']:
+                log_file.write(f"User Photos Benchmark Accuracy: {raw_results['overall']['accuracy']:.2%}\n")
+                log_file.write(f"\nGeneralization Gap: {abs(test_accuracy - raw_results['overall']['accuracy']):.2%}\n")
+        elif raw_results['overall']:
+            log_file.write(f"User Photos Benchmark Accuracy: {raw_results['overall']['accuracy']:.2%}\n")
+        
+        log_file.write("\nNote: User photos are independent benchmark data.\n")
+        if not USE_STREAMING:
+            log_file.write("      Lower accuracy here indicates domain shift from COCO to your specific photos.\n")
         
     print(f"\nTraining log saved to: {log_path}")
     
     # Save model
-    model_filename = f"{classifier_type}_classifier_{timestamp}.keras"
+    model_ext = '.pkl' if MODEL_FORMAT == 'pickle' else '.keras'
+    model_filename = f"{classifier_type}_classifier_{timestamp}{model_ext}"
     model_path = os.path.join(MODEL_DIR, model_filename)
     
     print(f"\nSaving model to {model_path}")
@@ -377,7 +460,7 @@ def train_classifier(classifier_type: str = 'cnn'):
     print(f"✓ Model saved successfully!")
     
     # Also save as 'latest'
-    latest_path = os.path.join(MODEL_DIR, f"{classifier_type}_classifier_latest.keras")
+    latest_path = os.path.join(MODEL_DIR, f"{classifier_type}_classifier_latest{model_ext}")
     classifier.save(latest_path)
     print(f"✓ Also saved as {latest_path}")
     
@@ -394,8 +477,8 @@ def train_classifier(classifier_type: str = 'cnn'):
             'learning_rate': LEARNING_RATE
         },
         'organized_test': {
-            'accuracy': float(test_accuracy),
-            'loss': float(test_loss),
+            'accuracy': float(test_accuracy) if not USE_STREAMING and test_gen is not None else None,
+            'loss': float(test_loss) if not USE_STREAMING and test_gen is not None else None,
             'confusion_matrix': test_cm.tolist()
         },
         'raw_data': raw_results,
@@ -414,9 +497,12 @@ def train_classifier(classifier_type: str = 'cnn'):
     print(f"  Model: {model_path}")
     print(f"  Log: {log_path}")
     print(f"  Results: {results_path}")
-    print(f"  Organized Test Accuracy: {test_accuracy:.2%}")
+    print(f"\nPerformance:")
+    print(f"  COCO Test Set: {test_accuracy:.2%}")
     if raw_results['overall']:
-        print(f"  Raw Data Accuracy: {raw_results['overall']['accuracy']:.2%}")
+        print(f"  User Photos Benchmark: {raw_results['overall']['accuracy']:.2%}")
+        print(f"\n  Note: User photos were NOT used in training")
+        print(f"        They serve as an independent benchmark")
     print("="*60)
     
     return classifier, history

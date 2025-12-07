@@ -1,5 +1,6 @@
 """CNN classifier implementation for image classification."""
 import numpy as np
+import pickle
 from typing import Any, Tuple
 from tensorflow.keras.models import Sequential, load_model
 from tensorflow.keras.layers import Conv2D, MaxPooling2D, Flatten, Dense, Input, Dropout
@@ -12,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from classifiers import BaseClassifier
+from config import MODEL_FORMAT
 
 
 class CNNClassifier(BaseClassifier):
@@ -114,11 +116,56 @@ class CNNClassifier(BaseClassifier):
         
         return predicted_class, confidence
     
+    def save(self, filepath: str) -> None:
+        """Save the trained model.
+        
+        Args:
+            filepath: Path to save the model
+        """
+        if self.model is None:
+            raise ValueError("No model to save. Train the model first.")
+        
+        if MODEL_FORMAT == 'pickle':
+            # Save as pickle with weights
+            with open(filepath, 'wb') as f:
+                model_data = {
+                    'weights': self.model.get_weights(),
+                    'config': self.model.get_config(),
+                    'optimizer_config': self.model.optimizer.get_config()
+                }
+                pickle.dump(model_data, f)
+            print(f"Model saved as pickle to {filepath}")
+        else:
+            # Save as Keras format
+            self.model.save(filepath)
+            print(f"Model saved as Keras to {filepath}")
+    
     def load(self, filepath: str) -> None:
-        """Load a trained CNN model.
+        """Load a trained model.
         
         Args:
             filepath: Path to the saved model
         """
-        self.model = load_model(filepath)
-        print(f"Model loaded from {filepath}")
+        if filepath.endswith('.pkl'):
+            # Load from pickle
+            with open(filepath, 'rb') as f:
+                model_data = pickle.load(f)
+            
+            # Rebuild model from config
+            self.model = Sequential.from_config(model_data['config'])
+            
+            # Recompile with optimizer
+            optimizer = Adam.from_config(model_data['optimizer_config'])
+            self.model.compile(
+                optimizer=optimizer,
+                loss=categorical_crossentropy,
+                metrics=['accuracy']
+            )
+            
+            # Restore weights
+            self.model.set_weights(model_data['weights'])
+            print(f"Model loaded from pickle {filepath}")
+        else:
+            # Load from Keras format
+            self.model = load_model(filepath)
+            print(f"Model loaded from Keras {filepath}")

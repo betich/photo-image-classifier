@@ -3,15 +3,18 @@
 ## What Was Done
 
 ### 1. ✅ Set up Poetry for the Project
+
 - Created `pyproject.toml` with all necessary dependencies
 - Configured for Python 3.11+ (required by TensorFlow 2.20)
 - Set package-mode to false for script-based project
 - Installed dependencies: tensorflow, pillow, scikit-learn, numpy
 
 ### 2. ✅ Converted to Minimal Python File-Based Setup
+
 Transformed from a Google Colab notebook into a clean, modular Python project:
 
 **Created Structure:**
+
 ```
 image-classify/
 ├── src/
@@ -38,6 +41,7 @@ image-classify/
 ```
 
 **Key Files:**
+
 - `config.py`: All settings (image size, training params, paths, class names)
 - `base.py`: Abstract base class for classifiers
 - `cnn_classifier.py`: CNN implementation inheriting from base
@@ -49,15 +53,18 @@ image-classify/
 ### 3. ✅ Built-in Adaptability for Different Classification Methods
 
 **Base Classifier Interface (`src/classifiers/base.py`):**
+
 - Abstract base class with required methods: `build()`, `train()`, `predict()`
 - Common methods: `save()`, `load()`
 - Any classifier can be swapped in by inheriting from this base
 
 **Current Implementation:**
+
 - CNN classifier with 3 conv blocks, dropout, and data augmentation
 - Easy to add: Random Forest, SVM, ResNet, Vision Transformer, etc.
 
 **How to Add New Classifiers:**
+
 1. Create new file in `src/classifiers/`
 2. Inherit from `BaseClassifier`
 3. Implement required methods
@@ -65,12 +72,14 @@ image-classify/
 5. Run with: `poetry run python src/train.py --classifier your_classifier`
 
 **Example classifiers provided in `examples/custom_classifiers.py`:**
+
 - Random Forest classifier
 - SVM classifier
 
 ### 4. ✅ Updated Scope: Portrait vs Landscape Classification
 
 **Changes from Original:**
+
 - **Original**: 4 classes (single, double, group, landscape)
 - **Current**: 2 classes (portrait, landscape)
 - Updated class names in `config.py`: `CLASS_NAMES = ['portrait', 'landscape']`
@@ -91,6 +100,7 @@ image-classify/
 ## Usage Examples
 
 ### Setup and Preparation
+
 ```bash
 # Install dependencies
 poetry install
@@ -103,6 +113,7 @@ poetry run python src/data_preparation.py
 ```
 
 ### Training
+
 ```bash
 # Train CNN classifier
 poetry run python src/train.py
@@ -112,6 +123,7 @@ poetry run python src/train.py --classifier cnn
 ```
 
 ### Prediction
+
 ```bash
 # Predict single image
 poetry run python src/predict.py --image path/to/image.jpg
@@ -145,15 +157,18 @@ CLASS_NAMES = ['portrait', 'landscape']
 ## Next Steps
 
 1. **Add Your Data:**
+
    - Place portrait images in `data/raw/portrait/`
    - Place landscape images in `data/raw/landscape/`
 
 2. **Prepare Dataset:**
+
    ```bash
    poetry run python src/data_preparation.py
    ```
 
 3. **Train Model:**
+
    ```bash
    poetry run python src/train.py
    ```
@@ -166,6 +181,7 @@ CLASS_NAMES = ['portrait', 'landscape']
 ## Optional Enhancements
 
 To add more classifiers:
+
 1. See `examples/custom_classifiers.py` for templates
 2. Copy a template to `src/classifiers/`
 3. Modify `src/train.py` to include new classifier
@@ -174,6 +190,7 @@ To add more classifiers:
 ## Architecture Benefits
 
 **Before (Notebook):**
+
 - Linear execution
 - Google Colab specific
 - Hard to modify
@@ -181,6 +198,7 @@ To add more classifiers:
 - 4 classes hardcoded
 
 **After (Python Project):**
+
 - Modular design
 - Local or cloud
 - Easy to extend
@@ -199,7 +217,7 @@ graph TD
     D --> E[Trained Model]
     E --> F[predict.py]
     F --> G[Predictions]
-    
+
     H[Base Classifier] -.-> D
     I[CNN Classifier] --> D
     J[Other Classifiers] -.-> D

@@ -1,4 +1,5 @@
 """Configuration settings for image classification."""
+
 import os
 
 # Image settings
@@ -17,16 +18,37 @@ VAL_RATIO = 0.15
 TEST_RATIO = 0.15
 
 # Class names - updated for portrait vs landscape
-CLASS_NAMES = ['portrait', 'landscape']
+CLASS_NAMES = ["portrait", "landscape"]
 NUM_CLASSES = len(CLASS_NAMES)
 
 # Directory settings
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_DIR = os.path.join(BASE_DIR, 'data')
-RAW_DATA_DIR = os.path.join(DATA_DIR, 'raw')
-ORGANIZED_DATA_DIR = os.path.join(DATA_DIR, 'organized')
-MODEL_DIR = os.path.join(BASE_DIR, 'models')
+DATA_DIR = os.path.join(BASE_DIR, "data")
+RAW_DATA_DIR = os.path.join(DATA_DIR, "raw")  # User photos for benchmarking only
+COCO_DATA_DIR = os.path.join(DATA_DIR, "coco")  # COCO dataset for training
+ORGANIZED_DATA_DIR = os.path.join(DATA_DIR, "organized")  # Organized COCO data
+MODEL_DIR = os.path.join(BASE_DIR, "models")
+
+# COCO dataset settings
+COCO_ANNOTATIONS_TRAIN_URL = (
+    "http://images.cocodataset.org/annotations/annotations_trainval2017.zip"
+)
+COCO_ANNOTATIONS_VAL_URL = (
+    "http://images.cocodataset.org/annotations/annotations_trainval2017.zip"
+)
+COCO_IMAGE_BASE_URL = "http://images.cocodataset.org/train2017/"
+COCO_VAL_IMAGE_BASE_URL = "http://images.cocodataset.org/val2017/"
+
+# COCO person category ID for portrait detection
+COCO_PERSON_CATEGORY_ID = 1
+
+# Training settings
+USE_STREAMING = (
+    False  # Set to True to stream from API (slow), False to use local data (fast)
+)
+MAX_IMAGES_PER_CLASS = 1000  # Max images per class when streaming
+MODEL_FORMAT = "pickle"  # 'pickle' or 'keras'
 
 # Create directories if they don't exist
-for directory in [DATA_DIR, RAW_DATA_DIR, ORGANIZED_DATA_DIR, MODEL_DIR]:
+for directory in [DATA_DIR, RAW_DATA_DIR, COCO_DATA_DIR, ORGANIZED_DATA_DIR, MODEL_DIR]:
     os.makedirs(directory, exist_ok=True)
