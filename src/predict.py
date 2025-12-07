@@ -1,187 +1,200 @@
 """Prediction script for image classification."""
+
 import os
 import sys
+from pathlib import Path
+from typing import Optional
+
 import numpy as np
 from PIL import Image
-from typing import Optional
-import sys
-from pathlib import Path
 
 # Add src directory to path
 sys.path.insert(0, str(Path(__file__).parent))
 
-from config import MODEL_DIR, IMG_SIZE, CLASS_NAMES, INPUT_SHAPE, NUM_CLASSES
 from classifiers.cnn_classifier import CNNClassifier
+from classifiers.yolo_face_classifier import YOLOFaceClassifier
+from config import CLASS_NAMES, IMG_SIZE, INPUT_SHAPE, MODEL_DIR, NUM_CLASSES
 
 
-def load_and_preprocess_image(image_path: str, target_size: tuple = IMG_SIZE) -> np.ndarray:
+def load_and_preprocess_image(
+    image_path: str, target_size: tuple = IMG_SIZE
+) -> np.ndarray:
     """Load and preprocess an image for prediction.
-    
+
     Args:
         image_path: Path to the image file
         target_size: Target size (width, height) for the image
-        
+
     Returns:
         Preprocessed image array
     """
     try:
         # Load image
         img = Image.open(image_path)
-        
+
         # Convert to RGB if necessary
-        if img.mode != 'RGB':
-            img = img.convert('RGB')
-        
+        if img.mode != "RGB":
+            img = img.convert("RGB")
+
         # Resize
         img = img.resize(target_size, Image.LANCZOS)
-        
+
         # Convert to array and normalize
         img_array = np.array(img, dtype=np.float32)
         img_array = img_array / 255.0
-        
+
         return img_array
-        
+
     except Exception as e:
         raise ValueError(f"Error loading image {image_path}: {e}")
 
 
-def predict_image(image_path: str, model_path: Optional[str] = None, 
-                 classifier_type: str = 'cnn') -> tuple:
+def predict_image(
+    image_path: str, model_path: Optional[str] = None, classifier_type: str = "cnn"
+) -> tuple:
     """Predict class of an image.
-    
+
     Args:
         image_path: Path to the image to classify
         model_path: Path to the trained model (optional, uses latest if not provided)
-        classifier_type: Type of classifier ('cnn', etc.)
-        
+        classifier_type: Type of classifier ('cnn', 'yolo')
+
     Returns:
         Tuple of (predicted_class, confidence)
     """
-    # Load model
-    if model_path is None:
-        # Try pickle first, then Keras
-        pkl_path = os.path.join(MODEL_DIR, f"{classifier_type}_classifier_latest.pkl")
-        keras_path = os.path.join(MODEL_DIR, f"{classifier_type}_classifier_latest.keras")
-        
-        if os.path.exists(pkl_path):
-            model_path = pkl_path
-        elif os.path.exists(keras_path):
-            model_path = keras_path
-        else:
+    config = {
+        "input_shape": INPUT_SHAPE,
+        "num_classes": NUM_CLASSES,
+        "class_names": CLASS_NAMES,
+    }
+
+    # YOLO classifier doesn't need a saved model - it uses pre-trained face detection
+    if classifier_type.lower() == "yolo":
+        print("Using YOLO face detection classifier (no training required)...")
+        classifier = YOLOFaceClassifier(config)
+        classifier.build()
+    else:
+        # CNN and other classifiers need a saved model
+        if model_path is None:
+            # Try pickle first, then Keras
+            pkl_path = os.path.join(
+                MODEL_DIR, f"{classifier_type}_classifier_latest.pkl"
+            )
+            keras_path = os.path.join(
+                MODEL_DIR, f"{classifier_type}_classifier_latest.keras"
+            )
+
+            if os.path.exists(pkl_path):
+                model_path = pkl_path
+            elif os.path.exists(keras_path):
+                model_path = keras_path
+            else:
+                raise FileNotFoundError(
+                    f"No model found in {MODEL_DIR}. "
+                    f"Please train a model first using train.py"
+                )
+
+        if not os.path.exists(model_path):
             raise FileNotFoundError(
-                f"No model found in {MODEL_DIR}. "
+                f"Model not found at {model_path}. "
                 f"Please train a model first using train.py"
             )
-    
-    if not os.path.exists(model_path):
-        raise FileNotFoundError(
-            f"Model not found at {model_path}. "
-            f"Please train a model first using train.py"
-        )
-    
-    print(f"Loading model from {model_path}...")
-    
-    config = {
-        'input_shape': INPUT_SHAPE,
-        'num_classes': NUM_CLASSES,
-        'class_names': CLASS_NAMES
-    }
-    
-    if classifier_type.lower() == 'cnn':
-        classifier = CNNClassifier(config)
-    else:
-        raise ValueError(f"Unknown classifier type: {classifier_type}")
-    
-    classifier.load(model_path)
-    
+
+        print(f"Loading model from {model_path}...")
+
+        if classifier_type.lower() == "cnn":
+            classifier = CNNClassifier(config)
+        else:
+            raise ValueError(f"Unknown classifier type: {classifier_type}")
+
+        classifier.load(model_path)
+
     # Load and preprocess image
     print(f"Loading image from {image_path}...")
     img_array = load_and_preprocess_image(image_path)
-    
+
     # Make prediction
     print("Making prediction...")
     predicted_class, confidence = classifier.predict(img_array)
-    
+
     return predicted_class, confidence
 
 
 def main():
     """Main function for command-line interface."""
     import argparse
-    
+
     parser = argparse.ArgumentParser(
-        description='Predict image class (portrait vs landscape)'
+        description="Predict image class (portrait vs landscape)"
     )
     parser.add_argument(
-        '--image',
-        type=str,
-        required=True,
-        help='Path to the image file to classify'
+        "--image", type=str, required=True, help="Path to the image file to classify"
     )
     parser.add_argument(
-        '--model',
+        "--model",
         type=str,
         default=None,
-        help='Path to the trained model (optional, uses latest if not provided)'
+        help="Path to the trained model (optional, uses latest if not provided)",
     )
     parser.add_argument(
-        '--classifier',
+        "--classifier",
         type=str,
-        default='cnn',
-        choices=['cnn'],
-        help='Type of classifier to use (default: cnn)'
+        default="cnn",
+        choices=["cnn", "yolo"],
+        help="Type of classifier: 'cnn' (trained) or 'yolo' (face detection, no training needed) (default: cnn)",
     )
-    
+
     args = parser.parse_args()
-    
+
     # Check if image exists
     if not os.path.exists(args.image):
         print(f"Error: Image file not found: {args.image}")
         sys.exit(1)
-    
+
     try:
         # Make prediction
         predicted_class, confidence = predict_image(
             image_path=args.image,
             model_path=args.model,
-            classifier_type=args.classifier
+            classifier_type=args.classifier,
         )
-        
+
         # Display results
-        print("\n" + "="*60)
+        print("\n" + "=" * 60)
         print("PREDICTION RESULTS")
-        print("="*60)
+        print("=" * 60)
         print(f"Image: {args.image}")
         print(f"Predicted Class: {predicted_class.upper()}")
         print(f"Confidence: {confidence:.2%}")
-        print("="*60)
-        
+        print("=" * 60)
+
         # Show all class probabilities if using CNN
-        if args.classifier.lower() == 'cnn':
+        if args.classifier.lower() == "cnn":
             config = {
-                'input_shape': INPUT_SHAPE,
-                'num_classes': NUM_CLASSES,
-                'class_names': CLASS_NAMES
+                "input_shape": INPUT_SHAPE,
+                "num_classes": NUM_CLASSES,
+                "class_names": CLASS_NAMES,
             }
             classifier = CNNClassifier(config)
-            
+
             model_path = args.model or os.path.join(
                 MODEL_DIR, f"{args.classifier}_classifier_latest.keras"
             )
             classifier.load(model_path)
-            
+
             img_array = load_and_preprocess_image(args.image)
             img_array = np.expand_dims(img_array, axis=0)
             predictions = classifier.model.predict(img_array, verbose=0)
-            
+
             print("\nAll class probabilities:")
             for i, class_name in enumerate(CLASS_NAMES):
                 prob = predictions[0][i]
                 print(f"  {class_name}: {prob:.2%}")
-        
+
     except Exception as e:
         print(f"\nError during prediction: {e}")
         import traceback
+
         traceback.print_exc()
         sys.exit(1)
 
