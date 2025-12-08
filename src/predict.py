@@ -12,8 +12,17 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 
 from classifiers.cnn_classifier import CNNClassifier
+from classifiers.cnn_finetuned_classifier import (
+    CNNFineTuned1,
+    CNNFineTuned2,
+    CNNFineTuned3,
+    CNNRegressionHybrid,
+)
 from classifiers.decision_tree_classifier import DecisionTreeImageClassifier
+from classifiers.decision_tree_exif_classifier import DecisionTreeEXIFClassifier
 from classifiers.ensemble_classifier import EnsembleClassifier
+from classifiers.meta_ensemble_classifier import MetaEnsembleClassifier
+from classifiers.regression_exif_classifier import RegressionEXIFClassifier
 from classifiers.transfer_learning_classifier import TransferLearningClassifier
 from classifiers.yolo_face_classifier import YOLOFaceClassifier
 from config import CLASS_NAMES, IMG_SIZE, INPUT_SHAPE, MODEL_DIR, NUM_CLASSES
@@ -107,13 +116,36 @@ def predict_image(
 
         if classifier_type.lower() == "cnn":
             classifier = CNNClassifier(config)
+        elif classifier_type.lower() in ["cnn_ft1", "cnn_finetuned1"]:
+            classifier = CNNFineTuned1(config)
+        elif classifier_type.lower() in ["cnn_ft2", "cnn_finetuned2"]:
+            classifier = CNNFineTuned2(config)
+        elif classifier_type.lower() in ["cnn_ft3", "cnn_finetuned3"]:
+            classifier = CNNFineTuned3(config)
+        elif classifier_type.lower() in ["cnn_regression", "cnn_reg"]:
+            classifier = CNNRegressionHybrid(config)
         elif (
             classifier_type.lower() == "decision_tree"
             or classifier_type.lower() == "dt"
         ):
             classifier = DecisionTreeImageClassifier(config)
+        elif (
+            classifier_type.lower() == "decision_tree_exif"
+            or classifier_type.lower() == "dt_exif"
+        ):
+            classifier = DecisionTreeEXIFClassifier(config)
+        elif (
+            classifier_type.lower() == "regression_exif"
+            or classifier_type.lower() == "reg_exif"
+        ):
+            classifier = RegressionEXIFClassifier(config)
         elif classifier_type.lower() == "ensemble":
             classifier = EnsembleClassifier(config)
+        elif (
+            classifier_type.lower() == "meta_ensemble"
+            or classifier_type.lower() == "meta"
+        ):
+            classifier = MetaEnsembleClassifier(config)
         elif classifier_type.lower() in [
             "transfer",
             "resnet50",
@@ -135,9 +167,13 @@ def predict_image(
     print(f"Loading image from {image_path}...")
     img_array = load_and_preprocess_image(image_path)
 
-    # Make prediction
+    # Make prediction (pass image path for EXIF classifiers)
     print("Making prediction...")
-    predicted_class, confidence = classifier.predict(img_array)
+    if hasattr(classifier, "extract_exif_metadata"):
+        # EXIF-aware classifier
+        predicted_class, confidence = classifier.predict(img_array, image_path)
+    else:
+        predicted_class, confidence = classifier.predict(img_array)
 
     return predicted_class, confidence
 
@@ -167,14 +203,20 @@ def main():
             "yolo",
             "decision_tree",
             "dt",
+            "decision_tree_exif",
+            "dt_exif",
+            "regression_exif",
+            "reg_exif",
             "ensemble",
+            "meta_ensemble",
+            "meta",
             "transfer",
             "resnet50",
             "vgg16",
             "mobilenetv2",
             "efficientnetb0",
         ],
-        help="Type of classifier: 'cnn', 'decision_tree'/'dt', 'ensemble' (CNN+DT), 'transfer'/model name (ResNet50/VGG16/MobileNetV2/EfficientNetB0), or 'yolo' (default: cnn)",
+        help="Type of classifier: 'cnn', 'decision_tree'/'dt', 'decision_tree_exif'/'dt_exif', 'regression_exif'/'reg_exif' (regression), 'ensemble' (fixed), 'meta_ensemble'/'meta' (learned), 'transfer'/model, or 'yolo' (default: cnn)",
     )
 
     args = parser.parse_args()

@@ -24,9 +24,12 @@ NUM_CLASSES = len(CLASS_NAMES)
 # Directory settings
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
-RAW_DATA_DIR = os.path.join(DATA_DIR, "raw")  # User photos for benchmarking only
-COCO_DATA_DIR = os.path.join(DATA_DIR, "coco")  # COCO dataset for training
-ORGANIZED_DATA_DIR = os.path.join(DATA_DIR, "organized")  # Organized COCO data
+RAW_DATA_DIR = os.path.join(DATA_DIR, "raw")  # User photos - primary dataset
+USER_ORGANIZED_DIR = os.path.join(DATA_DIR, "user_organized")  # Organized user photos
+COCO_DATA_DIR = os.path.join(DATA_DIR, "coco")  # COCO dataset
+ORGANIZED_DATA_DIR = os.path.join(
+    DATA_DIR, "organized"
+)  # Organized COCO data (fallback)
 MODEL_DIR = os.path.join(BASE_DIR, "models")
 
 # COCO dataset settings
@@ -49,6 +52,18 @@ USE_STREAMING = (
 MAX_IMAGES_PER_CLASS = 1000  # Max images per class when streaming
 MODEL_FORMAT = "pickle"  # 'pickle' or 'keras'
 
+# Data source priority
+# Set to 'user' to prioritize user images, 'coco' for COCO dataset, 'auto' for automatic selection
+DATA_SOURCE_PRIORITY = "auto"  # Options: 'user', 'coco', 'auto'
+MIN_IMAGES_PER_CLASS = 20  # Minimum images needed to use user dataset
+
 # Create directories if they don't exist
-for directory in [DATA_DIR, RAW_DATA_DIR, COCO_DATA_DIR, ORGANIZED_DATA_DIR, MODEL_DIR]:
+for directory in [
+    DATA_DIR,
+    RAW_DATA_DIR,
+    USER_ORGANIZED_DIR,
+    COCO_DATA_DIR,
+    ORGANIZED_DATA_DIR,
+    MODEL_DIR,
+]:
     os.makedirs(directory, exist_ok=True)

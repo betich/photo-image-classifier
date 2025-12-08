@@ -18,6 +18,7 @@ from train import (
     load_and_preprocess_image,
 )
 from classifiers.cnn_classifier import CNNClassifier
+from classifiers.cnn_finetuned_classifier import CNNFineTuned1, CNNFineTuned2, CNNFineTuned3, CNNRegressionHybrid
 from classifiers.decision_tree_classifier import DecisionTreeImageClassifier
 from classifiers.ensemble_classifier import EnsembleClassifier
 from classifiers.yolo_face_classifier import YOLOFaceClassifier

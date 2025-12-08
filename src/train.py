@@ -15,36 +15,125 @@ from tensorflow.keras.preprocessing.image import ImageDataGenerator
 sys.path.insert(0, str(Path(__file__).parent))
 
 from classifiers.cnn_classifier import CNNClassifier
+from classifiers.cnn_finetuned_classifier import (
+    CNNFineTuned1,
+    CNNFineTuned2,
+    CNNFineTuned3,
+    CNNRegressionHybrid,
+)
 from classifiers.decision_tree_classifier import DecisionTreeImageClassifier
+from classifiers.decision_tree_exif_classifier import DecisionTreeEXIFClassifier
 from classifiers.ensemble_classifier import EnsembleClassifier
+from classifiers.meta_ensemble_classifier import MetaEnsembleClassifier
+from classifiers.regression_exif_classifier import RegressionEXIFClassifier
 from classifiers.transfer_learning_classifier import TransferLearningClassifier
 from classifiers.yolo_face_classifier import YOLOFaceClassifier
 from config import (
     BATCH_SIZE,
     CLASS_NAMES,
+    DATA_SOURCE_PRIORITY,
     EPOCHS,
     IMG_SIZE,
     INPUT_SHAPE,
     LEARNING_RATE,
     MAX_IMAGES_PER_CLASS,
+    MIN_IMAGES_PER_CLASS,
     MODEL_DIR,
     MODEL_FORMAT,
     NUM_CLASSES,
     ORGANIZED_DATA_DIR,
     RAW_DATA_DIR,
     USE_STREAMING,
+    USER_ORGANIZED_DIR,
 )
 
 if USE_STREAMING:
     from coco_streaming import COCOStreamingGenerator, prepare_streaming_data
 
 
-def create_data_generators():
+def select_data_source(classifier_type: str = None) -> tuple:
+    """Select the best data source based on availability and priority.
+
+    Args:
+        classifier_type: Type of classifier being trained (some benefit more from user images)
+
+    Returns:
+        Tuple of (data_dir, source_name) where data_dir is the organized directory to use
+    """
+    # Check if user organized data exists and has enough images
+    user_has_data = False
+    if os.path.exists(USER_ORGANIZED_DIR):
+        train_dir = os.path.join(USER_ORGANIZED_DIR, "train")
+        if os.path.exists(train_dir):
+            # Count images in each class
+            min_count = float("inf")
+            for class_name in CLASS_NAMES:
+                class_dir = os.path.join(train_dir, class_name)
+                if os.path.exists(class_dir):
+                    image_count = len(
+                        [
+                            f
+                            for f in os.listdir(class_dir)
+                            if f.lower().endswith(
+                                (".png", ".jpg", ".jpeg", ".bmp", ".gif")
+                            )
+                        ]
+                    )
+                    min_count = min(min_count, image_count)
+
+            if min_count >= MIN_IMAGES_PER_CLASS:
+                user_has_data = True
+
+    # Classifiers that benefit most from user images (EXIF metadata, real photos)
+    exif_classifiers = [
+        "decision_tree_exif",
+        "dt_exif",
+        "regression_exif",
+        "reg_exif",
+        "ensemble",
+        "meta_ensemble",
+        "meta",
+    ]
+    prefer_user_images = classifier_type and any(
+        ct in classifier_type.lower() for ct in exif_classifiers
+    )
+
+    # Decision logic
+    if DATA_SOURCE_PRIORITY == "user" and user_has_data:
+        return USER_ORGANIZED_DIR, "user_images"
+    elif DATA_SOURCE_PRIORITY == "coco":
+        return ORGANIZED_DATA_DIR, "coco_dataset"
+    elif DATA_SOURCE_PRIORITY == "auto":
+        # Auto mode: prefer user images for EXIF classifiers, COCO for others
+        if user_has_data and prefer_user_images:
+            return USER_ORGANIZED_DIR, "user_images"
+        elif user_has_data and not os.path.exists(
+            os.path.join(ORGANIZED_DATA_DIR, "train")
+        ):
+            # Use user images if COCO not available
+            return USER_ORGANIZED_DIR, "user_images"
+        else:
+            return ORGANIZED_DATA_DIR, "coco_dataset"
+    else:
+        # Default to COCO
+        return ORGANIZED_DATA_DIR, "coco_dataset"
+
+
+def create_data_generators(classifier_type: str = None):
     """Create data generators for training, validation, and test sets.
+
+    Args:
+        classifier_type: Type of classifier to optimize data source selection
 
     Returns:
         Tuple of (train_generator, validation_generator, test_generator)
     """
+    # Select best data source
+    data_dir, source_name = select_data_source(classifier_type)
+
+    print(f"\n📁 Using data source: {source_name}")
+    print(f"   Path: {data_dir}")
+
     # Training data with augmentation
     train_datagen = ImageDataGenerator(
         rescale=1.0 / 255,
@@ -60,10 +149,10 @@ def create_data_generators():
     # Validation and test data with only rescaling
     val_test_datagen = ImageDataGenerator(rescale=1.0 / 255)
 
-    # Define paths
-    train_dir = os.path.join(ORGANIZED_DATA_DIR, "train")
-    validation_dir = os.path.join(ORGANIZED_DATA_DIR, "validation")
-    test_dir = os.path.join(ORGANIZED_DATA_DIR, "test")
+    # Define paths using selected data source
+    train_dir = os.path.join(data_dir, "train")
+    validation_dir = os.path.join(data_dir, "validation")
+    test_dir = os.path.join(data_dir, "test")
 
     # Create generators
     train_generator = train_datagen.flow_from_directory(
@@ -300,8 +389,8 @@ def train_classifier(classifier_type: str = "cnn"):
         print(f"\nTraining samples: {len(train_urls)}")
         print(f"Validation samples: {len(val_urls)}")
     else:
-        print("\nCreating data generators from downloaded COCO dataset...")
-        train_gen, val_gen, test_gen = create_data_generators()
+        print("\nCreating data generators...")
+        train_gen, val_gen, test_gen = create_data_generators(classifier_type)
 
         print(f"\nTraining samples: {train_gen.samples}")
         print(f"Validation samples: {val_gen.samples}")
@@ -319,12 +408,34 @@ def train_classifier(classifier_type: str = "cnn"):
 
     if classifier_type.lower() == "cnn":
         classifier = CNNClassifier(config)
+    elif classifier_type.lower() in ["cnn_ft1", "cnn_finetuned1"]:
+        classifier = CNNFineTuned1(config)
+    elif classifier_type.lower() in ["cnn_ft2", "cnn_finetuned2"]:
+        classifier = CNNFineTuned2(config)
+    elif classifier_type.lower() in ["cnn_ft3", "cnn_finetuned3"]:
+        classifier = CNNFineTuned3(config)
+    elif classifier_type.lower() in ["cnn_regression", "cnn_reg"]:
+        classifier = CNNRegressionHybrid(config)
     elif classifier_type.lower() == "yolo":
         classifier = YOLOFaceClassifier(config)
     elif classifier_type.lower() == "decision_tree" or classifier_type.lower() == "dt":
         classifier = DecisionTreeImageClassifier(config)
+    elif (
+        classifier_type.lower() == "decision_tree_exif"
+        or classifier_type.lower() == "dt_exif"
+    ):
+        classifier = DecisionTreeEXIFClassifier(config)
+    elif (
+        classifier_type.lower() == "regression_exif"
+        or classifier_type.lower() == "reg_exif"
+    ):
+        classifier = RegressionEXIFClassifier(config)
     elif classifier_type.lower() == "ensemble":
         classifier = EnsembleClassifier(config)
+    elif (
+        classifier_type.lower() == "meta_ensemble" or classifier_type.lower() == "meta"
+    ):
+        classifier = MetaEnsembleClassifier(config)
     elif classifier_type.lower() in [
         "transfer",
         "resnet50",
@@ -394,47 +505,83 @@ def train_classifier(classifier_type: str = "cnn"):
             log_file.write("ORGANIZED TEST SET EVALUATION\n")
             log_file.write("=" * 60 + "\n\n")
 
-            test_loss, test_accuracy = classifier.model.evaluate(test_gen, verbose=1)
-            print(f"\nTest Loss: {test_loss:.4f}")
-            print(f"Test Accuracy: {test_accuracy:.4f}")
+            # Check if classifier has evaluate method (for Decision Tree, etc.)
+            if hasattr(classifier, "evaluate"):
+                test_loss, test_accuracy = classifier.evaluate(test_gen)
+            elif hasattr(classifier, "model") and classifier.model is not None:
+                test_loss, test_accuracy = classifier.model.evaluate(
+                    test_gen, verbose=1
+                )
+            else:
+                # Fallback for classifiers without evaluate
+                print("Skipping test set evaluation (not supported by this classifier)")
+                test_loss, test_accuracy = None, None
 
-            log_file.write(f"Test Loss: {test_loss:.4f}\n")
-            log_file.write(f"Test Accuracy: {test_accuracy:.4f}\n")
+            if test_loss is not None and test_accuracy is not None:
+                print(f"\nTest Loss: {test_loss:.4f}")
+                print(f"Test Accuracy: {test_accuracy:.4f}")
+
+                log_file.write(f"Test Loss: {test_loss:.4f}\n")
+                log_file.write(f"Test Accuracy: {test_accuracy:.4f}\n")
 
             # Get detailed predictions on test set
             print("\nGenerating detailed predictions on test set...")
             test_gen.reset()
-            predictions = classifier.model.predict(test_gen, verbose=1)
-            predicted_classes = np.argmax(predictions, axis=1)
-            true_classes = test_gen.classes
 
-            # Confusion matrix for test set
-            test_cm = confusion_matrix(true_classes, predicted_classes)
-            print("\nConfusion Matrix (Organized Test Set):")
-            print(f"{'':>12} " + " ".join(f"{c:>12}" for c in CLASS_NAMES))
-            for i, row in enumerate(test_cm):
-                print(f"{CLASS_NAMES[i]:>12} " + " ".join(f"{val:>12}" for val in row))
+            # Get predictions based on classifier type
+            if hasattr(classifier, "model") and classifier.model is not None:
+                predictions = classifier.model.predict(test_gen, verbose=1)
+                predicted_classes = np.argmax(predictions, axis=1)
+            elif hasattr(classifier, "dt_model"):
+                # Decision Tree classifier
+                all_predictions = []
+                for i in range(len(test_gen)):
+                    batch_x, batch_y = test_gen[i]
+                    for img in batch_x:
+                        pred_class, _ = classifier.predict(img)
+                        pred_idx = CLASS_NAMES.index(pred_class)
+                        all_predictions.append(pred_idx)
+                predicted_classes = np.array(all_predictions)
+            else:
+                print("Cannot generate predictions for this classifier type")
+                predicted_classes = None
 
-            log_file.write("\nConfusion Matrix (Organized Test Set):\n")
-            log_file.write(
-                f"{'':>12} " + " ".join(f"{c:>12}" for c in CLASS_NAMES) + "\n"
-            )
-            for i, row in enumerate(test_cm):
+            if predicted_classes is not None:
+                true_classes = test_gen.classes[: len(predicted_classes)]
+
+                # Confusion matrix for test set
+                test_cm = confusion_matrix(true_classes, predicted_classes)
+                print("\nConfusion Matrix (Organized Test Set):")
+                print(f"{'':>12} " + " ".join(f"{c:>12}" for c in CLASS_NAMES))
+                for i, row in enumerate(test_cm):
+                    print(
+                        f"{CLASS_NAMES[i]:>12} " + " ".join(f"{val:>12}" for val in row)
+                    )
+
+                log_file.write("\nConfusion Matrix (Organized Test Set):\n")
                 log_file.write(
-                    f"{CLASS_NAMES[i]:>12} "
-                    + " ".join(f"{val:>12}" for val in row)
-                    + "\n"
+                    f"{'':>12} " + " ".join(f"{c:>12}" for c in CLASS_NAMES) + "\n"
                 )
+                for i, row in enumerate(test_cm):
+                    log_file.write(
+                        f"{CLASS_NAMES[i]:>12} "
+                        + " ".join(f"{val:>12}" for val in row)
+                        + "\n"
+                    )
 
-            # Classification report for test set
-            print("\nClassification Report (Organized Test Set):")
-            test_report = classification_report(
-                true_classes, predicted_classes, target_names=CLASS_NAMES, digits=4
-            )
-            print(test_report)
+                # Classification report for test set
+                print("\nClassification Report (Organized Test Set):")
+                test_report = classification_report(
+                    true_classes, predicted_classes, target_names=CLASS_NAMES, digits=4
+                )
+                print(test_report)
 
-            log_file.write("\nClassification Report (Organized Test Set):\n")
-            log_file.write(str(test_report) + "\n")
+                log_file.write("\nClassification Report (Organized Test Set):\n")
+                log_file.write(str(test_report) + "\n")
+            else:
+                test_cm = None
+                test_report = None
+                print("\nSkipped test set evaluation for this classifier type")
 
         # Benchmark on user's raw data (not used in training)
         print("\n" + "=" * 60)
@@ -557,12 +704,12 @@ def train_classifier(classifier_type: str = "cnn"):
         },
         "organized_test": {
             "accuracy": float(test_accuracy)
-            if not USE_STREAMING and test_gen is not None
+            if not USE_STREAMING and test_gen is not None and test_accuracy is not None
             else None,
             "loss": float(test_loss)
-            if not USE_STREAMING and test_gen is not None
+            if not USE_STREAMING and test_gen is not None and test_loss is not None
             else None,
-            "confusion_matrix": test_cm.tolist(),
+            "confusion_matrix": test_cm.tolist() if test_cm is not None else None,
         },
         "raw_data": raw_results,
         "model_path": model_path,
@@ -604,14 +751,20 @@ if __name__ == "__main__":
             "yolo",
             "decision_tree",
             "dt",
+            "decision_tree_exif",
+            "dt_exif",
+            "regression_exif",
+            "reg_exif",
             "ensemble",
+            "meta_ensemble",
+            "meta",
             "transfer",
             "resnet50",
             "vgg16",
             "mobilenetv2",
             "efficientnetb0",
         ],
-        help="Type of classifier to use: 'cnn' (deep learning), 'decision_tree'/'dt' (traditional ML), 'ensemble' (CNN+DT), 'transfer' or specific model name (ResNet50/VGG16/MobileNetV2/EfficientNetB0 with fine-tuning), or 'yolo' (face detection) (default: cnn)",
+        help="Type of classifier to use: 'cnn', 'decision_tree'/'dt', 'decision_tree_exif'/'dt_exif', 'regression_exif'/'reg_exif' (regression with EXIF), 'ensemble' (fixed), 'meta_ensemble'/'meta' (learned), 'transfer'/model name, or 'yolo' (default: cnn)",
     )
 
     args = parser.parse_args()

@@ -74,16 +74,32 @@ class BaseClassifier(ABC):
 
 # Import all classifiers after BaseClassifier is defined to avoid circular imports
 from .cnn_classifier import CNNClassifier
+from .cnn_finetuned_classifier import (
+    CNNFineTuned1,
+    CNNFineTuned2,
+    CNNFineTuned3,
+    CNNRegressionHybrid,
+)
 from .decision_tree_classifier import DecisionTreeImageClassifier
+from .decision_tree_exif_classifier import DecisionTreeEXIFClassifier
 from .ensemble_classifier import EnsembleClassifier
+from .meta_ensemble_classifier import MetaEnsembleClassifier
+from .regression_exif_classifier import RegressionEXIFClassifier
 from .transfer_learning_classifier import TransferLearningClassifier
 from .yolo_face_classifier import YOLOFaceClassifier
 
 __all__ = [
     "BaseClassifier",
     "CNNClassifier",
+    "CNNFineTuned1",
+    "CNNFineTuned2",
+    "CNNFineTuned3",
+    "CNNRegressionHybrid",
     "DecisionTreeImageClassifier",
+    "DecisionTreeEXIFClassifier",
+    "RegressionEXIFClassifier",
     "YOLOFaceClassifier",
     "EnsembleClassifier",
+    "MetaEnsembleClassifier",
     "TransferLearningClassifier",
 ]

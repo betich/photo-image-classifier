@@ -20,7 +20,7 @@ This project implements **multiple machine learning techniques** for image class
 
 ### 2. **Decision Tree** ✅
 - **File**: `src/classifiers/decision_tree_classifier.py`
-- **Type**: Traditional Machine Learning
+- **Type**: Traditional Machine Learning  
 - **Features Extracted** (42 features total):
   - Color histograms (18 features: 6 bins × 3 channels)
   - Color moments (9 features: mean, std, skewness per channel)
@@ -30,6 +30,21 @@ This project implements **multiple machine learning techniques** for image class
   - Contrast and brightness (2 features)
 - **Training**: sklearn DecisionTreeClassifier with hand-crafted features
 - **Usage**: `poetry run python src/train.py --classifier decision_tree`
+
+### 2b. **Decision Tree with EXIF Metadata** ✅ ⭐ NEW
+- **File**: `src/classifiers/decision_tree_exif_classifier.py`
+- **Type**: Traditional ML + Camera Metadata
+- **Features Extracted** (44 features total):
+  - **EXIF metadata** (2 features):
+    - `focal_length`: Lens focal length in mm (portrait: 50-200mm, landscape: 14-35mm)
+    - `f_number`: Aperture f-stop (portrait: f/1.4-f/4, landscape: f/8-f/22)
+  - **Image features** (42 features): Same as standard Decision Tree
+- **Key Insight**: Uses photography principles - portraits typically use low f-stop + longer focal length
+- **Advantage**: Leverages photographer's intent via camera settings
+- **Fallback**: Works without EXIF (uses -1 for missing data)
+- **Training**: sklearn DecisionTreeClassifier with EXIF + image features
+- **Usage**: `poetry run python src/train.py --classifier decision_tree_exif`
+- **Documentation**: See `EXIF_CLASSIFIER.md` for details
 
 ### 3. **Ensemble Model** (CNN + Decision Tree) ✅
 - **File**: `src/classifiers/ensemble_classifier.py`
@@ -280,10 +295,28 @@ After training, results are saved in:
 
 ---
 
-**Total Techniques Implemented**: 4 main techniques
+**Total Techniques Implemented**: 5 main techniques
 - CNN (deep learning)
 - Decision Tree (traditional ML)
+- Decision Tree + EXIF (ML with camera metadata) ⭐
 - Ensemble (hybrid)
 - Transfer Learning (fine-tuning)
 
 **YOLO**: Included as baseline but doesn't count toward score requirement.
+
+---
+
+## 🎯 Special Feature: EXIF Metadata Classification
+
+The **Decision Tree with EXIF** classifier is unique because it uses **real camera settings**:
+
+- **Focal Length**: Portrait lenses (50-200mm) vs Wide lenses (14-35mm)
+- **F-Number**: Shallow DoF (f/1.4-f/4) vs Deep DoF (f/8-f/22)
+
+This leverages **photography principles** - photographers intentionally choose these settings based on their subject!
+
+**Example**:
+- Photo with 85mm f/1.8 → Likely portrait (classic portrait settings)
+- Photo with 24mm f/11 → Likely landscape (wide angle + deep focus)
+
+See `EXIF_CLASSIFIER.md` for complete details.
