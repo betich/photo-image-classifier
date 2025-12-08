@@ -2,23 +2,8 @@
 
 from abc import ABC, abstractmethod
 from typing import Any, Tuple
+
 import numpy as np
-
-# Import all classifiers for easy access
-from .cnn_classifier import CNNClassifier
-from .decision_tree_classifier import DecisionTreeImageClassifier
-from .yolo_face_classifier import YOLOFaceClassifier
-from .ensemble_classifier import EnsembleClassifier
-from .transfer_learning_classifier import TransferLearningClassifier
-
-__all__ = [
-    "BaseClassifier",
-    "CNNClassifier",
-    "DecisionTreeImageClassifier",
-    "YOLOFaceClassifier",
-    "EnsembleClassifier",
-    "TransferLearningClassifier",
-]
 
 
 class BaseClassifier(ABC):
@@ -43,7 +28,6 @@ class BaseClassifier(ABC):
     def train(
         self, train_generator: Any, validation_generator: Any, epochs: int, **kwargs
     ) -> Any:
-              epochs: int, **kwargs) -> Any:
         """Train the classifier.
 
         Args:
@@ -86,3 +70,20 @@ class BaseClassifier(ABC):
             filepath: Path to the saved model
         """
         raise NotImplementedError("Subclasses must implement load method")
+
+
+# Import all classifiers after BaseClassifier is defined to avoid circular imports
+from .cnn_classifier import CNNClassifier
+from .decision_tree_classifier import DecisionTreeImageClassifier
+from .ensemble_classifier import EnsembleClassifier
+from .transfer_learning_classifier import TransferLearningClassifier
+from .yolo_face_classifier import YOLOFaceClassifier
+
+__all__ = [
+    "BaseClassifier",
+    "CNNClassifier",
+    "DecisionTreeImageClassifier",
+    "YOLOFaceClassifier",
+    "EnsembleClassifier",
+    "TransferLearningClassifier",
+]
