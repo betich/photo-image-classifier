@@ -12,6 +12,9 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 
 from classifiers.cnn_classifier import CNNClassifier
+from classifiers.decision_tree_classifier import DecisionTreeImageClassifier
+from classifiers.ensemble_classifier import EnsembleClassifier
+from classifiers.transfer_learning_classifier import TransferLearningClassifier
 from classifiers.yolo_face_classifier import YOLOFaceClassifier
 from config import CLASS_NAMES, IMG_SIZE, INPUT_SHAPE, MODEL_DIR, NUM_CLASSES
 
@@ -104,6 +107,25 @@ def predict_image(
 
         if classifier_type.lower() == "cnn":
             classifier = CNNClassifier(config)
+        elif (
+            classifier_type.lower() == "decision_tree"
+            or classifier_type.lower() == "dt"
+        ):
+            classifier = DecisionTreeImageClassifier(config)
+        elif classifier_type.lower() == "ensemble":
+            classifier = EnsembleClassifier(config)
+        elif classifier_type.lower() in [
+            "transfer",
+            "resnet50",
+            "vgg16",
+            "mobilenetv2",
+            "efficientnetb0",
+        ]:
+            if classifier_type.lower() == "transfer":
+                config["base_model"] = "resnet50"
+            else:
+                config["base_model"] = classifier_type.lower()
+            classifier = TransferLearningClassifier(config)
         else:
             raise ValueError(f"Unknown classifier type: {classifier_type}")
 
@@ -140,8 +162,19 @@ def main():
         "--classifier",
         type=str,
         default="cnn",
-        choices=["cnn", "yolo"],
-        help="Type of classifier: 'cnn' (trained) or 'yolo' (face detection, no training needed) (default: cnn)",
+        choices=[
+            "cnn",
+            "yolo",
+            "decision_tree",
+            "dt",
+            "ensemble",
+            "transfer",
+            "resnet50",
+            "vgg16",
+            "mobilenetv2",
+            "efficientnetb0",
+        ],
+        help="Type of classifier: 'cnn', 'decision_tree'/'dt', 'ensemble' (CNN+DT), 'transfer'/model name (ResNet50/VGG16/MobileNetV2/EfficientNetB0), or 'yolo' (default: cnn)",
     )
 
     args = parser.parse_args()

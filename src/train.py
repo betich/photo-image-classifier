@@ -15,6 +15,9 @@ from tensorflow.keras.preprocessing.image import ImageDataGenerator
 sys.path.insert(0, str(Path(__file__).parent))
 
 from classifiers.cnn_classifier import CNNClassifier
+from classifiers.decision_tree_classifier import DecisionTreeImageClassifier
+from classifiers.ensemble_classifier import EnsembleClassifier
+from classifiers.transfer_learning_classifier import TransferLearningClassifier
 from classifiers.yolo_face_classifier import YOLOFaceClassifier
 from config import (
     BATCH_SIZE,
@@ -318,6 +321,23 @@ def train_classifier(classifier_type: str = "cnn"):
         classifier = CNNClassifier(config)
     elif classifier_type.lower() == "yolo":
         classifier = YOLOFaceClassifier(config)
+    elif classifier_type.lower() == "decision_tree" or classifier_type.lower() == "dt":
+        classifier = DecisionTreeImageClassifier(config)
+    elif classifier_type.lower() == "ensemble":
+        classifier = EnsembleClassifier(config)
+    elif classifier_type.lower() in [
+        "transfer",
+        "resnet50",
+        "vgg16",
+        "mobilenetv2",
+        "efficientnetb0",
+    ]:
+        # Set base model in config
+        if classifier_type.lower() == "transfer":
+            config["base_model"] = "resnet50"  # Default
+        else:
+            config["base_model"] = classifier_type.lower()
+        classifier = TransferLearningClassifier(config)
     else:
         raise ValueError(f"Unknown classifier type: {classifier_type}")
 
@@ -579,8 +599,19 @@ if __name__ == "__main__":
         "--classifier",
         type=str,
         default="cnn",
-        choices=["cnn", "yolo"],
-        help="Type of classifier to use: 'cnn' (trained model) or 'yolo' (face detection) (default: cnn)",
+        choices=[
+            "cnn",
+            "yolo",
+            "decision_tree",
+            "dt",
+            "ensemble",
+            "transfer",
+            "resnet50",
+            "vgg16",
+            "mobilenetv2",
+            "efficientnetb0",
+        ],
+        help="Type of classifier to use: 'cnn' (deep learning), 'decision_tree'/'dt' (traditional ML), 'ensemble' (CNN+DT), 'transfer' or specific model name (ResNet50/VGG16/MobileNetV2/EfficientNetB0 with fine-tuning), or 'yolo' (face detection) (default: cnn)",
     )
 
     args = parser.parse_args()
