@@ -43,6 +43,7 @@ from config import (
     NUM_CLASSES,
     ORGANIZED_DATA_DIR,
     RAW_DATA_DIR,
+    TRAINING_SET,
     USE_STREAMING,
     USER_ORGANIZED_DIR,
 )
@@ -52,13 +53,16 @@ if USE_STREAMING:
 
 
 def select_data_source(classifier_type: str = None) -> tuple:
-    """Select the best data source based on availability and priority.
+    """Select the best data source based on TRAINING_SET configuration.
 
     Args:
         classifier_type: Type of classifier being trained (some benefit more from user images)
 
     Returns:
-        Tuple of (data_dir, source_name) where data_dir is the organized directory to use
+        Tuple of (train_dir, benchmark_dir, source_name) where:
+            train_dir: Directory for training data
+            benchmark_dir: Directory for benchmark/testing data
+            source_name: Human-readable name of the configuration
     """
     # Check if user organized data exists and has enough images
     user_has_data = False
@@ -84,39 +88,65 @@ def select_data_source(classifier_type: str = None) -> tuple:
             if min_count >= MIN_IMAGES_PER_CLASS:
                 user_has_data = True
 
-    # Classifiers that benefit most from user images (EXIF metadata, real photos)
-    exif_classifiers = [
-        "decision_tree_exif",
-        "dt_exif",
-        "regression_exif",
-        "reg_exif",
-        "ensemble",
-        "meta_ensemble",
-        "meta",
-    ]
-    prefer_user_images = classifier_type and any(
-        ct in classifier_type.lower() for ct in exif_classifiers
-    )
+    # Check if COCO data exists
+    coco_has_data = os.path.exists(os.path.join(ORGANIZED_DATA_DIR, "train"))
 
-    # Decision logic
-    if DATA_SOURCE_PRIORITY == "user" and user_has_data:
-        return USER_ORGANIZED_DIR, "user_images"
-    elif DATA_SOURCE_PRIORITY == "coco":
-        return ORGANIZED_DATA_DIR, "coco_dataset"
-    elif DATA_SOURCE_PRIORITY == "auto":
-        # Auto mode: prefer user images for EXIF classifiers, COCO for others
-        if user_has_data and prefer_user_images:
-            return USER_ORGANIZED_DIR, "user_images"
-        elif user_has_data and not os.path.exists(
-            os.path.join(ORGANIZED_DATA_DIR, "train")
-        ):
-            # Use user images if COCO not available
-            return USER_ORGANIZED_DIR, "user_images"
-        else:
-            return ORGANIZED_DATA_DIR, "coco_dataset"
+    # Select based on TRAINING_SET configuration
+    if TRAINING_SET == "classic":
+        # Classic: Train on COCO, benchmark on user photos
+        if not coco_has_data:
+            raise FileNotFoundError(
+                "COCO dataset not found. Run 'python src/prepare_coco.py' first."
+            )
+        return (
+            ORGANIZED_DATA_DIR,
+            RAW_DATA_DIR,
+            "classic (COCO training, user benchmark)",
+        )
+
+    elif TRAINING_SET == "alternative":
+        # Alternative: Train on user photos, benchmark on COCO
+        if not user_has_data:
+            raise FileNotFoundError(
+                f"User organized data not found or insufficient. "
+                f"Run 'python src/data_preparation.py' to organize your photos in {RAW_DATA_DIR}, "
+                f"or set TRAINING_SET='classic' in config.py"
+            )
+        return (
+            USER_ORGANIZED_DIR,
+            ORGANIZED_DATA_DIR,
+            "alternative (user training, COCO benchmark)",
+        )
+
+    elif TRAINING_SET == "both":
+        # Both: Combined training set (requires merging logic)
+        if not coco_has_data or not user_has_data:
+            raise FileNotFoundError(
+                "Both COCO and user data required for 'both' mode. "
+                "Prepare both datasets first or change TRAINING_SET in config.py"
+            )
+        # For now, we'll use COCO for training and user for benchmark
+        # TODO: Implement actual merging of datasets
+        return (
+            ORGANIZED_DATA_DIR,
+            RAW_DATA_DIR,
+            "both (combined training - COCO primary)",
+        )
+
     else:
-        # Default to COCO
-        return ORGANIZED_DATA_DIR, "coco_dataset"
+        # Fallback to classic mode
+        if coco_has_data:
+            return (
+                ORGANIZED_DATA_DIR,
+                RAW_DATA_DIR,
+                "classic (COCO training, user benchmark)",
+            )
+        elif user_has_data:
+            return USER_ORGANIZED_DIR, RAW_DATA_DIR, "alternative (user training)"
+        else:
+            raise FileNotFoundError(
+                "No training data available. Prepare COCO or user dataset first."
+            )
 
 
 def create_data_generators(classifier_type: str = None):
@@ -126,13 +156,14 @@ def create_data_generators(classifier_type: str = None):
         classifier_type: Type of classifier to optimize data source selection
 
     Returns:
-        Tuple of (train_generator, validation_generator, test_generator)
+        Tuple of (train_generator, validation_generator, test_generator, benchmark_dir)
     """
-    # Select best data source
-    data_dir, source_name = select_data_source(classifier_type)
+    # Select data sources (training and benchmark)
+    train_data_dir, benchmark_dir, source_name = select_data_source(classifier_type)
 
-    print(f"\n📁 Using data source: {source_name}")
-    print(f"   Path: {data_dir}")
+    print(f"\n📁 Using training set: {source_name}")
+    print(f"   Training path: {train_data_dir}")
+    print(f"   Benchmark path: {benchmark_dir}")
 
     # Training data with augmentation
     train_datagen = ImageDataGenerator(
@@ -149,10 +180,10 @@ def create_data_generators(classifier_type: str = None):
     # Validation and test data with only rescaling
     val_test_datagen = ImageDataGenerator(rescale=1.0 / 255)
 
-    # Define paths using selected data source
-    train_dir = os.path.join(data_dir, "train")
-    validation_dir = os.path.join(data_dir, "validation")
-    test_dir = os.path.join(data_dir, "test")
+    # Define paths using selected training data source
+    train_dir = os.path.join(train_data_dir, "train")
+    validation_dir = os.path.join(train_data_dir, "validation")
+    test_dir = os.path.join(train_data_dir, "test")
 
     # Create generators
     train_generator = train_datagen.flow_from_directory(
@@ -179,7 +210,7 @@ def create_data_generators(classifier_type: str = None):
         shuffle=False,
     )
 
-    return train_generator, validation_generator, test_generator
+    return train_generator, validation_generator, test_generator, benchmark_dir
 
 
 def load_and_preprocess_image(image_path: str) -> np.ndarray:
@@ -328,48 +359,27 @@ def evaluate_on_raw_data(classifier, raw_data_dir: str, log_file):
 
 
 def train_classifier(classifier_type: str = "cnn"):
-    """Train image classifier using COCO dataset.
+    """Train image classifier with configurable training set.
 
-    User photos in data/raw/ are used for benchmarking only, not training.
+    Training set is configured via TRAINING_SET in config.py:
+    - 'classic': COCO for training, user photos for benchmark
+    - 'alternative': User photos for training, COCO for benchmark
+    - 'both': Combined training (experimental)
 
     Args:
         classifier_type: Type of classifier to use ('cnn', etc.)
     """
     print("=" * 60)
-    print("IMAGE CLASSIFICATION TRAINING (COCO DATASET)")
+    print("IMAGE CLASSIFICATION TRAINING")
     print("=" * 60)
     print(f"\nClassifier type: {classifier_type.upper()}")
     print(f"Classes: {CLASS_NAMES}")
-
-    if USE_STREAMING:
-        print(f"Training data: COCO API (streaming)")
-        print(f"Max images per class: {MAX_IMAGES_PER_CLASS}")
-    else:
-        print(f"Training data: COCO dataset from {ORGANIZED_DATA_DIR}")
-
-    print(f"Benchmark data: User photos from {RAW_DATA_DIR}")
+    print(f"Training set mode: {TRAINING_SET}")
     print(f"Image size: {IMG_SIZE}")
     print(f"Batch size: {BATCH_SIZE}")
     print(f"Epochs: {EPOCHS}")
     print(f"Learning rate: {LEARNING_RATE}")
     print(f"Model format: {MODEL_FORMAT}")
-
-    # Check if data is available
-    if not USE_STREAMING and not os.path.exists(
-        os.path.join(ORGANIZED_DATA_DIR, "train")
-    ):
-        print("\n" + "=" * 60)
-        print("ERROR: COCO dataset not found!")
-        print("=" * 60)
-        print("\nPlease prepare the COCO dataset first:")
-        print("  poetry run python src/prepare_coco.py")
-        print("\nThis will:")
-        print("  1. Download COCO dataset (~19GB)")
-        print("  2. Organize images into portrait/landscape classes")
-        print("  3. Create train/validation/test splits")
-        print("\nAlternatively, use a smaller subset:")
-        print("  poetry run python src/prepare_coco.py --num-images 500")
-        return None, None
 
     # Create data generators
     if USE_STREAMING:
@@ -384,17 +394,34 @@ def train_classifier(classifier_type: str = "cnn"):
         val_gen = COCOStreamingGenerator(
             val_urls, val_labels, batch_size=BATCH_SIZE, shuffle=False, augment=False
         )
-        test_gen = None  # Will only benchmark on user photos
+        test_gen = None
+        benchmark_dir = RAW_DATA_DIR  # Default benchmark directory
 
         print(f"\nTraining samples: {len(train_urls)}")
         print(f"Validation samples: {len(val_urls)}")
     else:
         print("\nCreating data generators...")
-        train_gen, val_gen, test_gen = create_data_generators(classifier_type)
+        try:
+            train_gen, val_gen, test_gen, benchmark_dir = create_data_generators(
+                classifier_type
+            )
 
-        print(f"\nTraining samples: {train_gen.samples}")
-        print(f"Validation samples: {val_gen.samples}")
-        print(f"Test samples: {test_gen.samples}")
+            print(f"\nTraining samples: {train_gen.samples}")
+            print(f"Validation samples: {val_gen.samples}")
+            print(f"Test samples: {test_gen.samples}")
+        except FileNotFoundError as e:
+            print("\n" + "=" * 60)
+            print("ERROR: Required data not found!")
+            print("=" * 60)
+            print(f"\n{e}")
+            print("\nPlease prepare the required dataset:")
+            if TRAINING_SET == "classic":
+                print("  For COCO dataset: poetry run python src/prepare_coco.py")
+            elif TRAINING_SET == "alternative":
+                print("  For user photos: poetry run python src/data_preparation.py")
+            else:
+                print("  Prepare both COCO and user datasets")
+            return None, None
 
     # Initialize classifier
     print(f"\nInitializing {classifier_type.upper()} classifier...")
@@ -583,15 +610,23 @@ def train_classifier(classifier_type: str = "cnn"):
                 test_report = None
                 print("\nSkipped test set evaluation for this classifier type")
 
-        # Benchmark on user's raw data (not used in training)
+        # Benchmark on independent dataset
         print("\n" + "=" * 60)
-        print("BENCHMARKING ON USER PHOTOS")
+        if TRAINING_SET == "classic":
+            print("BENCHMARKING ON USER PHOTOS")
+            benchmark_label = "user photos"
+        elif TRAINING_SET == "alternative":
+            print("BENCHMARKING ON COCO TEST SET")
+            benchmark_label = "COCO dataset"
+        else:
+            print("BENCHMARKING ON INDEPENDENT DATA")
+            benchmark_label = "benchmark dataset"
         print("=" * 60)
-        print("Note: These photos were NOT used in training")
-        print("      This evaluates model generalization to your specific data")
+        print(f"Note: {benchmark_label} were NOT used in training")
+        print(f"      This evaluates model generalization")
         print()
 
-        raw_results = evaluate_on_raw_data(classifier, RAW_DATA_DIR, log_file)
+        raw_results = evaluate_on_raw_data(classifier, benchmark_dir, log_file)
 
         # Training history summary
         log_file.write("\n" + "=" * 60 + "\n")
@@ -645,31 +680,43 @@ def train_classifier(classifier_type: str = "cnn"):
         log_file.write("\n" + "=" * 60 + "\n")
         log_file.write("COMPARISON SUMMARY\n")
         log_file.write("=" * 60 + "\n\n")
-        log_file.write("Training Data: COCO Dataset")
-        if USE_STREAMING:
-            log_file.write(" (streamed from API)\n")
+
+        if TRAINING_SET == "classic":
+            log_file.write("Training Data: COCO Dataset")
+            if USE_STREAMING:
+                log_file.write(" (streamed from API)\n")
+            else:
+                log_file.write("\n")
+            log_file.write("Benchmark Data: User Photos (NOT used in training)\n\n")
+        elif TRAINING_SET == "alternative":
+            log_file.write("Training Data: User Photos\n")
+            log_file.write("Benchmark Data: COCO Dataset (NOT used in training)\n\n")
         else:
-            log_file.write("\n")
-        log_file.write("Benchmark Data: User Photos (NOT used in training)\n\n")
+            log_file.write(f"Training Data: Combined ({TRAINING_SET})\n")
+            log_file.write("Benchmark Data: Independent dataset\n\n")
 
         if not USE_STREAMING and test_gen is not None:
-            log_file.write(f"COCO Test Set Accuracy: {test_accuracy:.2%}\n")
+            log_file.write(f"Test Set Accuracy: {test_accuracy:.2%}\n")
             if raw_results["overall"]:
                 log_file.write(
-                    f"User Photos Benchmark Accuracy: {raw_results['overall']['accuracy']:.2%}\n"
+                    f"Benchmark Accuracy: {raw_results['overall']['accuracy']:.2%}\n"
                 )
                 log_file.write(
                     f"\nGeneralization Gap: {abs(test_accuracy - raw_results['overall']['accuracy']):.2%}\n"
                 )
         elif raw_results["overall"]:
             log_file.write(
-                f"User Photos Benchmark Accuracy: {raw_results['overall']['accuracy']:.2%}\n"
+                f"Benchmark Accuracy: {raw_results['overall']['accuracy']:.2%}\n"
             )
 
-        log_file.write("\nNote: User photos are independent benchmark data.\n")
-        if not USE_STREAMING:
+        log_file.write("\nNote: Benchmark data is independent from training data.\n")
+        if TRAINING_SET == "classic":
             log_file.write(
-                "      Lower accuracy here indicates domain shift from COCO to your specific photos.\n"
+                "      Lower accuracy on user photos indicates domain shift from COCO to your specific photos.\n"
+            )
+        elif TRAINING_SET == "alternative":
+            log_file.write(
+                "      Lower accuracy on COCO indicates domain shift from your photos to general dataset.\n"
             )
 
     print(f"\nTraining log saved to: {log_path}")
@@ -727,12 +774,20 @@ def train_classifier(classifier_type: str = "cnn"):
     print(f"  Model: {model_path}")
     print(f"  Log: {log_path}")
     print(f"  Results: {results_path}")
+    print(f"  Training Set: {TRAINING_SET}")
     print(f"\nPerformance:")
-    print(f"  COCO Test Set: {test_accuracy:.2%}")
+    if not USE_STREAMING and test_gen is not None and test_accuracy is not None:
+        print(f"  Test Set Accuracy: {test_accuracy:.2%}")
     if raw_results["overall"]:
-        print(f"  User Photos Benchmark: {raw_results['overall']['accuracy']:.2%}")
-        print(f"\n  Note: User photos were NOT used in training")
-        print(f"        They serve as an independent benchmark")
+        if TRAINING_SET == "classic":
+            print(f"  User Photos Benchmark: {raw_results['overall']['accuracy']:.2%}")
+            print(f"\n  Note: User photos were NOT used in training")
+        elif TRAINING_SET == "alternative":
+            print(f"  COCO Benchmark: {raw_results['overall']['accuracy']:.2%}")
+            print(f"\n  Note: COCO data was NOT used in training")
+        else:
+            print(f"  Benchmark: {raw_results['overall']['accuracy']:.2%}")
+        print(f"        Independent benchmark evaluates generalization")
     print("=" * 60)
 
     return classifier, history

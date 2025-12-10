@@ -131,12 +131,9 @@ def organize_dataset(output_dir: str = None) -> None:
                 shutil.copy(img_path, destination_dir)
             print(f"  - {split_name}: {len(image_list)} images")
 
-    print("\nResizing all images to", IMG_SIZE)
-    # Resize all images
-    for split in splits:
-        for class_name in CLASS_NAMES:
-            class_path = os.path.join(output_dir, split, class_name)
-            resize_images(class_path, IMG_SIZE)
+    # Skip resizing - let Keras handle it during training
+    # This prevents corruption of images during preprocessing
+    print("\nSkipping resize (will be handled by Keras during training)")
 
     print("\nDataset organization complete!")
     print_dataset_summary(output_dir)
@@ -155,7 +152,6 @@ def print_dataset_summary(organized_dir: str = None) -> None:
     print("=" * 50)
 
     for split in ["train", "validation", "test"]:
-    for split in ['train', 'validation', 'test']:
         print(f"\n{split.upper()}:")
         split_path = os.path.join(organized_dir, split)
         if not os.path.exists(split_path):

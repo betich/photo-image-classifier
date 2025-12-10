@@ -9,8 +9,8 @@ import cv2
 import numpy as np
 from PIL import Image
 from PIL.ExifTags import TAGS
-from sklearn.linear_model import LinearRegression, Ridge
-from sklearn.metrics import mean_squared_error, r2_score
+from sklearn.linear_model import LinearRegression, LogisticRegression, Ridge
+from sklearn.metrics import log_loss, mean_squared_error, r2_score
 from sklearn.preprocessing import PolynomialFeatures
 
 # Ensure parent directory is in path for imports
@@ -20,17 +20,18 @@ from classifiers import BaseClassifier
 
 
 class RegressionEXIFClassifier(BaseClassifier):
-    """Regression-based classifier using EXIF metadata and image features.
+    """Logistic regression classifier using EXIF metadata and image features.
 
-    Instead of direct classification, this model:
-    1. Predicts a "portrait score" from 0.0 (landscape) to 1.0 (portrait)
-    2. Uses regression (continuous output) rather than classification
-    3. Applies threshold (default 0.5) to get final class
+    This model uses LogisticRegression for binary classification with:
+    1. F-number: lower f-number → portrait (shallow depth of field)
+    2. Log10(shutter speed): transformed for better linear separation
+    3. Additional image features for robustness
 
-    Key insight: Portrait probability is a continuous function of:
-    - Focal length (longer = more portrait-like)
-    - F-number (lower = more portrait-like)
-    - Image features (skin tones, faces, composition)
+    Key insights from peace_regression analysis:
+    - High f-number (f/8-f/22) → landscape
+    - Low f-number (f/1.4-f/5.6) → portrait
+    - Log transformation of shutter speed improves decision boundary
+    - Linear separation in (f-number, log10(shutter_speed)) space
 
     Total features: 44 (2 EXIF + 42 image features)
     """
@@ -91,7 +92,9 @@ class RegressionEXIFClassifier(BaseClassifier):
 
                     elif tag_name == "ExposureTime":
                         if isinstance(value, tuple):
-                            metadata["shutter_speed"] = float(value[0]) / float(value[1])
+                            metadata["shutter_speed"] = float(value[0]) / float(
+                                value[1]
+                            )
                         else:
                             metadata["shutter_speed"] = float(value)
 
@@ -162,14 +165,26 @@ class RegressionEXIFClassifier(BaseClassifier):
     def extract_all_features(
         self, image: np.ndarray, image_path: Optional[str] = None
     ) -> np.ndarray:
-        """Extract EXIF + image features (44 total)."""
+        """Extract EXIF + image features (44 total).
+
+        Key transformation: shutter_speed is converted to log10 space
+        for better linear separation (as shown in peace_regression_2.py)
+        """
         image_features = self.extract_image_features(image)
         exif_metadata = self.extract_exif_metadata(image_path if image_path else image)
+
+        # Apply log10 transformation to shutter speed (following peace_regression_2.py)
+        shutter_speed = exif_metadata["shutter_speed"]
+        if shutter_speed > 0:
+            log_shutter_speed = np.log10(shutter_speed)
+        else:
+            log_shutter_speed = -10.0  # Default for missing data (very fast shutter)
 
         all_features = np.concatenate(
             [
                 [exif_metadata["focal_length"]],
                 [exif_metadata["f_number"]],
+                [log_shutter_speed],  # Log-transformed shutter speed
                 image_features,
             ]
         )
@@ -190,10 +205,14 @@ class RegressionEXIFClassifier(BaseClassifier):
         return np.array(features_list)
 
     def build(self) -> None:
-        """Build regression model."""
-        alpha = self.config.get("alpha", 1.0)  # Regularization strength
+        """Build logistic regression model."""
+        # Use L2 regularization (Ridge equivalent for LogisticRegression)
+        C = self.config.get("C", 1.0)  # Inverse of regularization strength
 
-        self.regression_model = Ridge(alpha=alpha, random_state=42)
+        # LogisticRegression for binary classification (following peace_regression_2.py)
+        self.regression_model = LogisticRegression(
+            C=C, random_state=42, max_iter=1000, solver="lbfgs"
+        )
 
         # Polynomial feature transformer
         if self.use_polynomial:
@@ -201,13 +220,15 @@ class RegressionEXIFClassifier(BaseClassifier):
                 degree=self.poly_degree, include_bias=False
             )
 
-        print("Regression-based EXIF Classifier built successfully!")
-        print(f"  Model: Ridge Regression (alpha={alpha})")
+        print("Logistic Regression EXIF Classifier built successfully!")
+        print(f"  Model: Logistic Regression (C={C})")
         print(f"  Polynomial features: {'Yes' if self.use_polynomial else 'No'}")
         if self.use_polynomial:
             print(f"  Polynomial degree: {self.poly_degree}")
-        print(f"  Features: 2 EXIF + 42 image = 44 total")
-        print(f"  Output: Portrait score (0.0-1.0)")
+        print(
+            f"  Features: 3 EXIF (f_number, log10(shutter), focal_length) + 42 image = 45 total"
+        )
+        print(f"  Output: Portrait probability via sigmoid")
         print(f"  Classification threshold: {self.threshold}")
 
     def train(
@@ -275,26 +296,27 @@ class RegressionEXIFClassifier(BaseClassifier):
             X_train_scaled = self.poly_features.fit_transform(X_train_scaled)
             print(f"  Features after polynomial expansion: {X_train_scaled.shape[1]}")
 
-        print("\nTraining Ridge Regression model...")
-        self.regression_model.fit(X_train_scaled, y_train)
+        print("\nTraining Logistic Regression model...")
+        # Convert continuous targets to binary classes for LogisticRegression
+        y_train_class = (y_train >= 0.5).astype(int)
+        self.regression_model.fit(X_train_scaled, y_train_class)
 
-        # Evaluate on training set
-        train_predictions_continuous = self.regression_model.predict(X_train_scaled)
-        train_predictions_continuous = np.clip(train_predictions_continuous, 0, 1)
+        # Evaluate on training set using probability predictions
+        train_predictions_proba = self.regression_model.predict_proba(X_train_scaled)[
+            :, 1
+        ]
+        train_predictions_class = self.regression_model.predict(X_train_scaled)
 
-        train_mse = mean_squared_error(y_train, train_predictions_continuous)
-        train_r2 = r2_score(y_train, train_predictions_continuous)
-
-        # Classification accuracy
-        train_predictions_class = (
-            train_predictions_continuous >= self.threshold
-        ).astype(int)
-        train_y_class = (y_train >= 0.5).astype(int)
-        train_accuracy = np.mean(train_predictions_class == train_y_class)
+        # Calculate metrics
+        train_mse = mean_squared_error(y_train, train_predictions_proba)
+        train_r2 = r2_score(y_train, train_predictions_proba)
+        train_log_loss = log_loss(y_train_class, train_predictions_proba)
+        train_accuracy = np.mean(train_predictions_class == y_train_class)
 
         print(f"✓ Training complete!")
         print(f"  Training MSE: {train_mse:.4f}")
         print(f"  Training R²: {train_r2:.4f}")
+        print(f"  Training Log Loss: {train_log_loss:.4f}")
         print(f"  Training Classification Accuracy: {train_accuracy:.4f}")
 
         # Evaluate on validation set
@@ -311,6 +333,12 @@ class RegressionEXIFClassifier(BaseClassifier):
             X_val.append(batch_features)
             y_val.append(batch_y[:, 0])
 
+        if len(X_val) == 0:
+            print(
+                "Warning: No validation data available. Skipping validation evaluation."
+            )
+            return {"loss": [train_mse], "accuracy": [train_accuracy]}
+
         X_val = np.vstack(X_val)
         y_val = np.concatenate(y_val)
 
@@ -319,34 +347,36 @@ class RegressionEXIFClassifier(BaseClassifier):
         if self.use_polynomial:
             X_val_scaled = self.poly_features.transform(X_val_scaled)
 
-        val_predictions_continuous = self.regression_model.predict(X_val_scaled)
-        val_predictions_continuous = np.clip(val_predictions_continuous, 0, 1)
+        # Use probability predictions for validation
+        val_predictions_proba = self.regression_model.predict_proba(X_val_scaled)[:, 1]
+        val_predictions_class = self.regression_model.predict(X_val_scaled)
 
-        val_mse = mean_squared_error(y_val, val_predictions_continuous)
-        val_r2 = r2_score(y_val, val_predictions_continuous)
-
-        val_predictions_class = (val_predictions_continuous >= self.threshold).astype(
-            int
-        )
         val_y_class = (y_val >= 0.5).astype(int)
+
+        val_mse = mean_squared_error(y_val, val_predictions_proba)
+        val_r2 = r2_score(y_val, val_predictions_proba)
+        val_log_loss = log_loss(val_y_class, val_predictions_proba)
         val_accuracy = np.mean(val_predictions_class == val_y_class)
 
         print(f"✓ Validation MSE: {val_mse:.4f}")
         print(f"✓ Validation R²: {val_r2:.4f}")
+        print(f"✓ Validation Log Loss: {val_log_loss:.4f}")
         print(f"✓ Validation Classification Accuracy: {val_accuracy:.4f}")
 
         # Store history
         self.history = {
             "train_mse": train_mse,
             "train_r2": train_r2,
+            "train_log_loss": train_log_loss,
             "train_accuracy": train_accuracy,
             "val_mse": val_mse,
             "val_r2": val_r2,
+            "val_log_loss": val_log_loss,
             "val_accuracy": val_accuracy,
             "accuracy": [train_accuracy],
             "val_accuracy": [val_accuracy],
-            "loss": [train_mse],
-            "val_loss": [val_mse],
+            "loss": [train_log_loss],
+            "val_loss": [val_log_loss],
         }
 
         # Print feature coefficients (top predictors)
@@ -354,7 +384,18 @@ class RegressionEXIFClassifier(BaseClassifier):
         feature_names = self._get_feature_names()
 
         if not self.use_polynomial:
-            coefficients = self.regression_model.coef_
+            coefficients = self.regression_model.coef_[
+                0
+            ]  # Get coefficients for binary classification
+            intercept = self.regression_model.intercept_[0]
+
+            # Print decision boundary equation (following peace_regression_2.py)
+            print(f"\nDecision Boundary Equation:")
+            print(f"  w1*f_number + w2*log10(shutter) + ... + b = 0")
+            print(
+                f"  where w1={coefficients[1]:.4f}, w2={coefficients[2]:.4f}, b={intercept:.4f}"
+            )
+
             top_indices = np.argsort(np.abs(coefficients))[-10:][::-1]
 
             for idx in top_indices[: min(10, len(feature_names))]:
@@ -368,7 +409,7 @@ class RegressionEXIFClassifier(BaseClassifier):
 
     def _get_feature_names(self) -> list:
         """Get descriptive names for features."""
-        names = ["focal_length_mm", "f_number"]
+        names = ["focal_length_mm", "f_number", "log10_shutter_speed"]
 
         for channel in ["R", "G", "B"]:
             for i in range(6):
@@ -395,7 +436,7 @@ class RegressionEXIFClassifier(BaseClassifier):
     def predict(
         self, image: np.ndarray, image_path: Optional[str] = None
     ) -> Tuple[str, float]:
-        """Make prediction using regression model.
+        """Make prediction using logistic regression model.
 
         Args:
             image: Preprocessed image array
@@ -419,19 +460,23 @@ class RegressionEXIFClassifier(BaseClassifier):
         if self.use_polynomial and self.poly_features is not None:
             features = self.poly_features.transform(features)
 
-        # Predict portrait score (0.0 = landscape, 1.0 = portrait)
-        portrait_score = self.regression_model.predict(features)[0]
-        portrait_score = np.clip(portrait_score, 0, 1)
+        # Get probability predictions from LogisticRegression
+        # predict_proba returns [P(class=0), P(class=1)]
+        # where class 1 = portrait (based on how we set up y_train_class)
+        probabilities = self.regression_model.predict_proba(features)[0]
+        portrait_probability = probabilities[1]
 
-        # Threshold for classification
+        # Get predicted class
+        predicted_class_idx = self.regression_model.predict(features)[0]
+
         class_names = self.config.get("class_names", ["portrait", "landscape"])
 
-        if portrait_score >= self.threshold:
-            predicted_class = class_names[0]  # portrait
-            confidence = float(portrait_score)
-        else:
-            predicted_class = class_names[1]  # landscape
-            confidence = float(1 - portrait_score)
+        if predicted_class_idx == 1:  # Portrait
+            predicted_class = class_names[0]
+            confidence = float(portrait_probability)
+        else:  # Landscape
+            predicted_class = class_names[1]
+            confidence = float(1 - portrait_probability)
 
         return predicted_class, confidence
 
@@ -492,6 +537,10 @@ class RegressionEXIFClassifier(BaseClassifier):
             X_test.append(batch_features)
             y_test.append(batch_y[:, 0])
 
+        if len(X_test) == 0:
+            print("Warning: No test data available. Returning default values.")
+            return 0.0, 0.0
+
         X_test = np.vstack(X_test)
         y_test = np.concatenate(y_test)
 
@@ -500,13 +549,19 @@ class RegressionEXIFClassifier(BaseClassifier):
         if self.use_polynomial:
             X_test_scaled = self.poly_features.transform(X_test_scaled)
 
-        predictions_continuous = self.regression_model.predict(X_test_scaled)
-        predictions_continuous = np.clip(predictions_continuous, 0, 1)
+        # Use LogisticRegression probability predictions
+        predictions_proba = self.regression_model.predict_proba(X_test_scaled)[:, 1]
+        predictions_class = self.regression_model.predict(X_test_scaled)
 
-        mse = mean_squared_error(y_test, predictions_continuous)
-
-        predictions_class = (predictions_continuous >= self.threshold).astype(int)
         y_test_class = (y_test >= 0.5).astype(int)
+
+        # Calculate metrics
+        mse = mean_squared_error(y_test, predictions_proba)
+        test_log_loss = log_loss(y_test_class, predictions_proba)
         accuracy = np.mean(predictions_class == y_test_class)
+
+        print(f"Test MSE: {mse:.4f}")
+        print(f"Test Log Loss: {test_log_loss:.4f}")
+        print(f"Test Accuracy: {accuracy:.4f}")
 
         return mse, accuracy

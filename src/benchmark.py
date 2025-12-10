@@ -27,7 +27,14 @@ from classifiers.ensemble_classifier import EnsembleClassifier
 from classifiers.regression_exif_classifier import RegressionEXIFClassifier
 from classifiers.transfer_learning_classifier import TransferLearningClassifier
 from classifiers.yolo_face_classifier import YOLOFaceClassifier
-from config import CLASS_NAMES, IMG_SIZE, INPUT_SHAPE, MODEL_DIR, NUM_CLASSES
+from config import (
+    CLASS_NAMES,
+    IMG_SIZE,
+    INPUT_SHAPE,
+    MODEL_DIR,
+    NUM_CLASSES,
+    TRAINING_SET,
+)
 
 
 def load_and_preprocess_image(image_path: str) -> np.ndarray:
@@ -308,6 +315,13 @@ def benchmark_all_models(
     print("=" * 80)
     print("MODEL BENCHMARKING")
     print("=" * 80)
+    print(f"\nTraining Set Mode: {TRAINING_SET}")
+    if TRAINING_SET == "classic":
+        print("  (Models trained on COCO, benchmarking on user photos)")
+    elif TRAINING_SET == "alternative":
+        print("  (Models trained on user photos, benchmarking on COCO)")
+    else:
+        print(f"  (Models trained on {TRAINING_SET})")
 
     # Collect test images
     test_images = collect_test_images(test_dir)

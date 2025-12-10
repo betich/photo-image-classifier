@@ -57,6 +57,12 @@ MODEL_FORMAT = "pickle"  # 'pickle' or 'keras'
 DATA_SOURCE_PRIORITY = "auto"  # Options: 'user', 'coco', 'auto'
 MIN_IMAGES_PER_CLASS = 20  # Minimum images needed to use user dataset
 
+# Training set selection
+# 'classic': Use COCO dataset for training, user photos for benchmark
+# 'alternative': Use user photos for training, COCO for benchmark
+# 'both': Train on both datasets combined
+TRAINING_SET = "alternative"  # Options: 'classic', 'alternative', 'both'
+
 # Create directories if they don't exist
 for directory in [
     DATA_DIR,

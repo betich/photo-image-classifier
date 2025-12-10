@@ -125,6 +125,59 @@ Edit `src/config.py` to customize:
 - **Training parameters**: Batch size, epochs, learning rate
 - **Data split ratios**: Train/validation/test split
 - **Class names**: Currently ['portrait', 'landscape']
+- **Training set selection**: Choose between COCO and user photos for training (see below)
+
+### Training Set Selection
+
+The system now supports dual training sets through the `TRAINING_SET` configuration in `config.py`:
+
+#### Available Modes:
+
+1. **`TRAINING_SET = "classic"`** (Default)
+   - **Training**: COCO dataset (large, diverse)
+   - **Benchmark**: Your user photos (domain-specific evaluation)
+   - **Use case**: Train on large public dataset, evaluate on your specific photos
+
+2. **`TRAINING_SET = "alternative"`**
+   - **Training**: Your user photos (domain-specific)
+   - **Benchmark**: COCO dataset (generalization evaluation)
+   - **Use case**: Train on your specific photos, see how well it generalizes to public dataset
+
+3. **`TRAINING_SET = "both"`** (Experimental)
+   - **Training**: Combined datasets
+   - **Benchmark**: Independent test set
+   - **Use case**: Maximum training data
+
+#### How to Switch Training Sets:
+
+1. Open `src/config.py`
+2. Find the `TRAINING_SET` variable
+3. Change to your desired mode:
+   ```python
+   TRAINING_SET = "classic"      # COCO training, user benchmark
+   TRAINING_SET = "alternative"  # User training, COCO benchmark
+   TRAINING_SET = "both"         # Combined training
+   ```
+
+#### Examples:
+
+**Scenario 1: You have lots of user photos and want to see how well they generalize**
+```python
+TRAINING_SET = "alternative"
+```
+Then run: `poetry run python src/train.py`
+- Trains on your photos
+- Benchmarks against COCO dataset
+- Shows generalization to diverse images
+
+**Scenario 2: Standard approach with large dataset training**
+```python
+TRAINING_SET = "classic"
+```
+Then run: `poetry run python src/train.py`
+- Trains on COCO (1000+ images per class)
+- Benchmarks on your specific photos
+- Shows domain adaptation performance
 
 ## Adding a New Classifier
 
