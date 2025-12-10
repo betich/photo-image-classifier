@@ -27,6 +27,7 @@ from classifiers.ensemble_classifier import EnsembleClassifier
 from classifiers.meta_ensemble_classifier import MetaEnsembleClassifier
 from classifiers.regression_exif_classifier import RegressionEXIFClassifier
 from classifiers.transfer_learning_classifier import TransferLearningClassifier
+from classifiers.weighted_ensemble_classifier import WeightedEnsembleClassifier
 from classifiers.yolo_face_classifier import YOLOFaceClassifier
 from config import (
     BATCH_SIZE,
@@ -463,6 +464,11 @@ def train_classifier(classifier_type: str = "cnn"):
         classifier_type.lower() == "meta_ensemble" or classifier_type.lower() == "meta"
     ):
         classifier = MetaEnsembleClassifier(config)
+    elif (
+        classifier_type.lower() == "weighted_ensemble"
+        or classifier_type.lower() == "weighted"
+    ):
+        classifier = WeightedEnsembleClassifier(config)
     elif classifier_type.lower() in [
         "transfer",
         "resnet50",
@@ -695,7 +701,7 @@ def train_classifier(classifier_type: str = "cnn"):
             log_file.write(f"Training Data: Combined ({TRAINING_SET})\n")
             log_file.write("Benchmark Data: Independent dataset\n\n")
 
-        if not USE_STREAMING and test_gen is not None:
+        if not USE_STREAMING and test_gen is not None and test_accuracy is not None:
             log_file.write(f"Test Set Accuracy: {test_accuracy:.2%}\n")
             if raw_results["overall"]:
                 log_file.write(
@@ -813,13 +819,15 @@ if __name__ == "__main__":
             "ensemble",
             "meta_ensemble",
             "meta",
+            "weighted_ensemble",
+            "weighted",
             "transfer",
             "resnet50",
             "vgg16",
             "mobilenetv2",
             "efficientnetb0",
         ],
-        help="Type of classifier to use: 'cnn', 'decision_tree'/'dt', 'decision_tree_exif'/'dt_exif', 'regression_exif'/'reg_exif' (regression with EXIF), 'ensemble' (fixed), 'meta_ensemble'/'meta' (learned), 'transfer'/model name, or 'yolo' (default: cnn)",
+        help="Type of classifier to use: 'cnn', 'decision_tree'/'dt', 'decision_tree_exif'/'dt_exif', 'regression_exif'/'reg_exif' (regression with EXIF), 'ensemble' (fixed), 'meta_ensemble'/'meta' (learned), 'weighted_ensemble'/'weighted' (CNN+YOLO+RegEXIF), 'transfer'/model name, or 'yolo' (default: cnn)",
     )
 
     args = parser.parse_args()

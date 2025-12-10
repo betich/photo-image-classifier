@@ -26,6 +26,7 @@ from classifiers.decision_tree_exif_classifier import DecisionTreeEXIFClassifier
 from classifiers.ensemble_classifier import EnsembleClassifier
 from classifiers.regression_exif_classifier import RegressionEXIFClassifier
 from classifiers.transfer_learning_classifier import TransferLearningClassifier
+from classifiers.weighted_ensemble_classifier import WeightedEnsembleClassifier
 from classifiers.yolo_face_classifier import YOLOFaceClassifier
 from config import (
     CLASS_NAMES,
@@ -111,6 +112,10 @@ def load_classifier(classifier_type: str, model_path: str = None):
         classifier = RegressionEXIFClassifier(config)
     elif classifier_type.lower() == "ensemble":
         classifier = EnsembleClassifier(config)
+    elif classifier_type.lower() in ["weighted_ensemble", "weighted"]:
+        classifier = WeightedEnsembleClassifier(config)
+        # Weighted ensemble needs to build its sub-classifiers before loading
+        classifier.build()
     elif classifier_type.lower() in [
         "transfer",
         "resnet50",
@@ -348,6 +353,7 @@ def benchmark_all_models(
             "decision_tree_exif",
             "regression_exif",
             "ensemble",
+            "weighted_ensemble",
             "yolo",
         ]
 
